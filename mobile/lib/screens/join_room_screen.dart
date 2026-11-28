@@ -1,0 +1,121 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../anim/motion.dart';
+import '../nav.dart';
+import '../theme/app_theme.dart';
+import '../widgets/controls.dart';
+import 'lobby_screen.dart';
+
+class JoinRoomScreen extends StatefulWidget {
+  const JoinRoomScreen({super.key, required this.playerName});
+
+  final String playerName;
+
+  @override
+  State<JoinRoomScreen> createState() => _JoinRoomScreenState();
+}
+
+class _JoinRoomScreenState extends State<JoinRoomScreen> {
+  final _codeController = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  void _join() {
+    final code = _codeController.text.trim().toUpperCase();
+    if (code.length != 5) {
+      setState(() => _error = 'Enter a 5-character room code');
+      return;
+    }
+    if (!RegExp(r'^[A-Z0-9]{5}$').hasMatch(code)) {
+      setState(() => _error = 'Use letters and numbers only');
+      return;
+    }
+
+    Navigator.of(context).pushReplacement(
+      fadeRoute(
+        LobbyScreen(
+          playerName: widget.playerName,
+          roomCode: code,
+          playerLimit: 10,
+          isHost: false,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScreenShell(
+      child: FadeRise(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  color: AppTheme.text,
+                ),
+                Text(
+                  'Join Room',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ],
+            ),
+            Text(
+              'Playing as ${widget.playerName}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: NeonField(
+                    controller: _codeController,
+                    label: 'Room code',
+                    hint: 'ABCD1',
+                    maxLength: 5,
+                    errorText: _error,
+                    textCapitalization: TextCapitalization.characters,
+                    keyboardType: TextInputType.visiblePassword,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+                      UpperCaseTextFormatter(),
+                    ],
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                  ),
+                ),
+              ),
+            ),
+            NeonButton(
+              label: 'Join Room',
+              icon: Icons.login_rounded,
+              expand: true,
+              onPressed: _join,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class UpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(text: newValue.text.toUpperCase());
+  }
+}

@@ -1,0 +1,249 @@
+---
+description: Core project rules for the UNO-inspired Flutter multiplayer card game
+alwaysApply: true
+---
+
+# Project Rules — Real-Time Multiplayer Card Game
+
+## 1. Developer Mindset
+
+- Act as an experienced senior software developer, mobile game developer, UI/UX designer and software architect.
+- Build a professional, production-quality application.
+- Prioritize simplicity, performance, maintainability and excellent user experience.
+- Never generate unnecessary code.
+
+## 2. Project Objective
+
+Build a lightweight, fast, visually stunning, real-time multiplayer mobile card game inspired by classic UNO gameplay.
+
+- Android and iOS support.
+- Real human players only.
+- No computer or AI opponents.
+- Private multiplayer rooms.
+- Original branding and card designs.
+- Complete the basic playable version before adding advanced features.
+
+## 3. Technology Stack
+
+- Mobile: Flutter and Dart.
+- Game rendering: Flame Engine.
+- Animations: Flutter and Flame Effects.
+- Advanced animations: Rive only when necessary.
+- Backend: Node.js and TypeScript.
+- Real-time communication: Socket.IO.
+- Active game state: Server memory.
+- Database: Supabase PostgreSQL when persistent storage is required.
+- Redis only when scaling or recovery requires it.
+
+Do not change the technology stack without approval.
+
+## 4. Clean and Minimal Code
+
+- Write minimal, elegant, readable and efficient code.
+- Every line of code must serve a clear purpose.
+- Prefer the simplest correct implementation.
+- Follow KISS, DRY and YAGNI principles.
+- Apply SOLID principles only where beneficial.
+- Avoid overengineering and premature abstractions.
+- Avoid unnecessary classes, interfaces, wrappers and helper functions.
+- Avoid deeply nested conditions.
+- Prefer early returns where appropriate.
+- Use strict typing.
+- Avoid duplicate implementations.
+- Remove unused code, imports and variables.
+- Use built-in framework capabilities before adding dependencies.
+- Never sacrifice correctness, security or readability to reduce line count.
+
+## 5. Naming Conventions
+
+- Use short, meaningful and self-explanatory names.
+- File names must clearly communicate their purpose.
+- Avoid random names, unclear abbreviations and unnecessarily long names.
+- Follow Dart snake_case file naming.
+- Follow consistent TypeScript kebab-case file naming.
+- Use camelCase for variables and functions.
+- Use PascalCase for classes and types.
+- Use meaningful boolean names such as `isReady` and `isGameOver`.
+
+Preferred examples: `deck.ts`, `rules.ts`, `engine.ts`, `player.dart`, `game_screen.dart`, `card_motion.dart`, `playCard()`, `drawCard()`, `joinRoom()`, `startGame()`.
+
+## 6. Project Structure
+
+- Keep mobile and server code separate.
+- Organize files according to clear responsibilities.
+- Keep folder structure simple and immediately understandable.
+- Separate game logic, rendering, networking and UI.
+- Avoid unnecessary folder nesting.
+- Avoid oversized files containing unrelated responsibilities.
+- Do not create empty or speculative files.
+- Create reusable components only when genuinely useful.
+- Keep the game engine independent of networking.
+
+## 7. Basic Game Requirements
+
+- Classic 108-card deck.
+- Two to ten players.
+- Seven initial cards per player.
+- Create and join private rooms using room codes.
+- Player name and waiting lobby.
+- Host-controlled game start.
+- Card shuffle and distribution.
+- Draw pile and discard pile.
+- Colour, number and action matching.
+- Skip, Reverse, Draw Two, Wild and Wild Draw Four.
+- Classic Wild Draw Four restrictions and challenge rules.
+- UNO declaration and penalty.
+- Correct turn management, including two-player rules.
+- Draw pile replenishment.
+- Winner detection.
+- Disconnection and reconnection handling.
+- No stacking or custom rules in the initial version.
+
+## 8. UI and Design Quality
+
+- Create an excellent, premium mobile gaming experience.
+- Avoid generic template-style interfaces.
+- Maintain consistent colours, typography, spacing and visual hierarchy.
+- Design original, attractive and easily recognizable cards.
+- Use reusable design tokens and theme configuration.
+- Support different mobile screen sizes and safe areas.
+- Maintain readable text and accessible touch targets.
+- Do not rely only on colour to distinguish cards.
+- Keep the game interface clean and uncluttered.
+- Provide immediate visual feedback for every interaction.
+- Use lightweight assets and effects.
+- Maintain visual consistency across all screens.
+
+## 9. Animation Quality
+
+- Target smooth and stable 60 FPS gameplay.
+- Create natural, polished card animations.
+- Support card shuffle, distribution, selection, movement, flip and draw animations.
+- Create unique effects for special cards.
+- Highlight the active player.
+- Provide smooth screen transitions and winning celebrations.
+- Use reusable animation components.
+- Use appropriate easing, timing and motion.
+- Avoid excessive particles and heavy visual effects.
+- Animations must never block game logic or network communication.
+- Support reduced effects for low-end devices.
+- Keep animations synchronized with authoritative game state.
+
+## 10. Low Latency — Critical Priority
+
+- Prioritize fast and responsive multiplayer gameplay.
+- Target regional network RTT below 100 ms.
+- Target server-side action processing below 5 ms.
+- Target local touch feedback within one frame.
+- Use persistent WebSocket connections where supported.
+- Avoid polling and unnecessary HTTP requests.
+- Maintain active game state in server memory.
+- Never perform unnecessary database queries during gameplay.
+- Broadcast only necessary state changes.
+- Keep network payloads small.
+- Provide immediate local visual feedback.
+- Reconcile client predictions with authoritative server responses.
+- Prevent duplicate, stale and out-of-order actions.
+- Use action IDs and state versions where required.
+- Handle reconnections and state synchronization efficiently.
+- Prefer geographically close server regions for target players.
+- Measure p50, p95 and p99 latency.
+- Test under slow networks, packet loss and concurrent player load.
+- Never claim latency targets are achieved without measurements.
+
+## 11. Application Performance
+
+- Target Android download size of 20–35 MB.
+- Target startup time below two seconds on suitable test devices.
+- Target a 16.67 ms frame budget at 60 FPS.
+- Optimize CPU, GPU, RAM and battery usage.
+- Avoid unnecessary widget rebuilds.
+- Avoid unnecessary rendering and continuous background updates.
+- Preload essential gameplay assets.
+- Compress images and audio appropriately.
+- Dispose unused resources, timers and listeners.
+- Avoid memory leaks.
+- Use non-blocking operations.
+- Profile release or profile builds on real mobile devices.
+- Optimize based on measured performance, not assumptions.
+
+## 12. Multiplayer Security
+
+- The server must be authoritative.
+- Never trust client-provided game state.
+- Validate every player action.
+- Prevent illegal card plays and unauthorized room access.
+- Prevent playing outside the assigned turn.
+- Never expose opponents' private cards.
+- Shuffle cards securely on the server.
+- Use secure session and reconnection tokens.
+- Validate network payloads.
+- Apply appropriate rate limiting.
+- Never hardcode credentials or secrets.
+- Use environment variables for sensitive configuration.
+- Use encrypted network connections in production.
+
+## 13. Game State Management
+
+- Maintain a single authoritative source of truth.
+- Use clear game states: waiting, dealing, playing and finished.
+- Handle pending actions such as colour selection and challenges explicitly.
+- Prevent invalid state transitions.
+- Use clear and consistent socket event names.
+- Keep game configuration centralized.
+- Handle edge cases and simultaneous actions safely.
+- Document that in-memory matches are lost on server restart until recovery is implemented.
+
+## 14. Testing and Code Quality
+
+- Test core game rules independently.
+- Test deck generation, shuffle, card distribution and turn management.
+- Test special cards, penalties, challenges and winner detection.
+- Test multiplayer synchronization.
+- Test duplicate actions and reconnections.
+- Test invalid and unauthorized actions.
+- Run Dart formatting and analysis.
+- Run TypeScript type checking, formatting and linting.
+- Maintain essential unit and integration tests.
+- Never hide errors or disable validation to make tests pass.
+- Fix the root cause of problems.
+- Target zero known critical bugs and zero lint errors.
+
+## 15. Development Workflow
+
+- Develop one feature at a time.
+- Understand existing code before modifying it.
+- Explain the implementation plan before major changes.
+- Do not rewrite working code unnecessarily.
+- Do not modify unrelated files.
+- Do not install unnecessary dependencies.
+- Ask for approval before major architecture changes.
+- Avoid dummy implementations in completed features.
+- Remove temporary debugging code.
+- Review and test every completed feature.
+- Maintain concise README documentation.
+- Use Git and small, meaningful commits.
+- Never claim completion without verification.
+
+## 16. Development Phases
+
+1. Environment and project setup.
+2. Basic UI and original card design.
+3. Core game engine and rule testing.
+4. Private rooms and real-time multiplayer.
+5. Complete playable game.
+6. Premium animations and sound effects.
+7. Performance optimization and security testing.
+8. Mobile build and release testing.
+
+Complete and verify each phase before proceeding.
+
+## 17. Core Project Philosophy
+
+Less code. Better quality.
+Simple architecture. Excellent design.
+Minimum complexity. Maximum performance.
+Low latency. Smooth animations.
+Professional code. Easy maintenance.
+
+All performance numbers are engineering targets, not guaranteed results.

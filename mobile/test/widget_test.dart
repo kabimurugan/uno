@@ -1,0 +1,106 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:card_game/anim/motion.dart';
+import 'package:card_game/fx_prefs.dart';
+import 'package:card_game/main.dart';
+import 'package:card_game/screens/home_screen.dart';
+import 'package:card_game/screens/join_room_screen.dart';
+import 'package:card_game/theme/app_theme.dart';
+import 'package:card_game/widgets/game_card.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('home shows brand and actions', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const CardGameApp());
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(find.text(AppTheme.brand), findsOneWidget);
+    expect(find.text('Create Room'), findsOneWidget);
+    expect(find.text('Join Room'), findsOneWidget);
+  });
+
+  testWidgets('home validates empty player name', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const CardGameApp());
+    await tester.pump(const Duration(milliseconds: 700));
+
+    await tester.tap(find.text('Create Room'));
+    await tester.pump();
+
+    expect(find.text('Enter a player name'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('join room validates short codes', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const JoinRoomScreen(playerName: 'Ada'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Join Room').last);
+    await tester.pump();
+
+    expect(find.text('Enter a 5-character room code'), findsOneWidget);
+  });
+
+  testWidgets('reduced effects disables active pulse ticker', (tester) async {
+    FxPrefs.reduced.value = true;
+    addTearDown(() => FxPrefs.reduced.value = false);
+
+    await tester.binding.setSurfaceSize(const Size(800, 400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: ActivePulse(
+            active: true,
+            child: SizedBox(width: 80, height: 40),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // Static highlight path should not schedule continuous frames.
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('game card paints number and wild variants', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 300));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              GameCard(data: CardData.number(SuitColor.red, 7)),
+              GameCard(data: CardData.wild()),
+              GameCard(faceUp: false, data: CardData.number(SuitColor.blue, 1)),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(GameCard), findsNWidgets(3));
+    expect(find.bySemanticsLabel('red 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Wild'), findsOneWidget);
+    expect(find.bySemanticsLabel('Card back'), findsOneWidget);
+  });
+}
