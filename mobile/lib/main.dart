@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fx_prefs.dart';
+import 'net/session.dart';
+import 'net/session_scope.dart';
 import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -11,19 +14,29 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(const CardGameApp());
+  await FxPrefs.load();
+
+  final session = GameSession();
+  await session.connect();
+
+  runApp(CardGameApp(session: session));
 }
 
 class CardGameApp extends StatelessWidget {
-  const CardGameApp({super.key});
+  const CardGameApp({super.key, required this.session});
+
+  final GameSession session;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: AppTheme.brand,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark(),
-      home: const HomeScreen(),
+    return SessionScope(
+      session: session,
+      child: MaterialApp(
+        title: AppTheme.brand,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.dark(),
+        home: const HomeScreen(),
+      ),
     );
   }
 }

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../anim/motion.dart';
 import '../nav.dart';
+import '../net/config.dart';
+import '../net/session_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
 import '../widgets/game_card.dart';
@@ -54,6 +56,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final session = SessionScope.of(context);
+
     return ScreenShell(
       topTrailing: IconButton(
         tooltip: 'Settings',
@@ -90,7 +94,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: Theme.of(context).textTheme.bodyMedium
                             ?.copyWith(color: AppTheme.textDim),
                       ),
-                      const SizedBox(height: AppTheme.spaceLg),
+                      const SizedBox(height: AppTheme.spaceSm),
+                      _ConnectionChip(
+                        connected: session.connected,
+                        error: session.connectionError,
+                        onRetry: () => session.connect(),
+                      ),
+                      const SizedBox(height: AppTheme.spaceMd),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 360),
                         child: NeonField(
@@ -115,12 +125,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           NeonButton(
                             label: 'Create Room',
                             icon: Icons.add_rounded,
+                            enabled: session.connected,
                             onPressed: _goCreate,
                           ),
                           NeonButton(
                             label: 'Join Room',
                             style: NeonButtonStyle.secondary,
                             icon: Icons.login_rounded,
+                            enabled: session.connected,
                             onPressed: _goJoin,
                           ),
                         ],
@@ -172,6 +184,50 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+class _ConnectionChip extends StatelessWidget {
+  const _ConnectionChip({
+    required this.connected,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final bool connected;
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = connected ? AppTheme.electricSoft : AppTheme.danger;
+    return Row(
+      children: [
+        Icon(
+          connected ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+          size: 16,
+          color: c,
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            connected
+                ? 'Connected · $kServerUrl'
+                : (error ?? 'Connecting to $kServerUrl…'),
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c),
+          ),
+        ),
+        if (!connected) ...[
+          const SizedBox(width: 8),
+          NeonButton(
+            label: 'Retry',
+            style: NeonButtonStyle.ghost,
+            onPressed: onRetry,
+          ),
+        ],
+      ],
     );
   }
 }

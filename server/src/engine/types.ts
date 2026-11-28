@@ -127,4 +127,10 @@ export interface PublicState {
 /** Private view for one player */
 export interface PrivateState extends PublicState {
   hand: Card[];
+  /** Server-computed playable card IDs for this player (hints only). */
+  playableCardIds: string[];
+  canDraw: boolean;
+  canPass: boolean;
+  canDeclareUno: boolean;
+  catchUnoTargetId: string | null;
 }

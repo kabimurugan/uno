@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../anim/motion.dart';
 import '../nav.dart';
+import '../net/card_map.dart';
+import '../net/session.dart';
+import '../net/session_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
 import '../widgets/game_card.dart';
@@ -12,150 +15,139 @@ import 'result_screen.dart';
 import 'settings_sheet.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({
-    super.key,
-    required this.playerName,
-    required this.roomCode,
-    required this.playerLimit,
-    required this.isHost,
-  });
-
-  final String playerName;
-  final String roomCode;
-  final int playerLimit;
-  final bool isHost;
+  const GameScreen({super.key});
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late final List<CardData> _hand;
-  late final List<_Seat> _seats;
-  int? _selected;
-  bool _showFrontDiscard = true;
-  int _activeIndex = 0;
+  GameSession? _session;
+  String? _selectedCardId;
+  SuitColor? _pendingWildColor;
+  bool _showColorPicker = false;
 
   @override
-  void initState() {
-    super.initState();
-    _hand = const [
-      CardData.number(SuitColor.red, 3),
-      CardData.number(SuitColor.blue, 9),
-      CardData.action(SuitColor.green, CardAction.skip),
-      CardData.action(SuitColor.yellow, CardAction.reverse),
-      CardData.action(SuitColor.red, CardAction.drawTwo),
-      CardData.wild(),
-      CardData.number(SuitColor.blue, 0),
-    ];
-    _seats = _buildSeats(widget.playerName, widget.playerLimit);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final session = SessionScope.of(context);
+    if (!identical(_session, session)) {
+      _session?.removeListener(_onSession);
+      _session = session;
+      _session!.addListener(_onSession);
+    }
   }
 
-  List<_Seat> _buildSeats(String you, int limit) {
-    final names = [
-      you,
-      'Nova',
-      'Rex',
-      'Mira',
-      'Kai',
-      'Lune',
-      'Ash',
-      'Vera',
-      'Jett',
-      'Orin',
-    ];
-    return List.generate(limit, (i) {
-      return _Seat(
-        name: names[i],
-        cards: i == 0 ? _hand.length : 5 + (i % 4),
-        isYou: i == 0,
-        isHost: widget.isHost && i == 0,
+  @override
+  void dispose() {
+    _session?.removeListener(_onSession);
+    super.dispose();
+  }
+
+  void _onSession() {
+    if (!mounted) return;
+    final session = _session;
+    if (session?.result != null) {
+      Navigator.of(context).pushReplacement(fadeRoute(const ResultScreen()));
+      return;
+    }
+    setState(() {});
+  }
+
+  Future<void> _act(Map<String, dynamic> action) async {
+    final session = SessionScope.of(context);
+    if (session.actionPending) return;
+    final version = session.gameState?['version'];
+    if (version is! int) return;
+    try {
+      await session.sendAction(action, expectedVersion: version);
+      setState(() {
+        _selectedCardId = null;
+        _showColorPicker = false;
+        _pendingWildColor = null;
+      });
+    } on SessionError catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
       );
+    }
+  }
+
+  Future<void> _playSelected({bool sayUno = false}) async {
+    final id = _selectedCardId;
+    if (id == null) return;
+    final session = SessionScope.of(context);
+    final hand = (session.gameState?['hand'] as List?) ?? const [];
+    Map<String, dynamic>? raw;
+    for (final c in hand) {
+      final m = Map<String, dynamic>.from(c as Map);
+      if (m['id'] == id) {
+        raw = m;
+        break;
+      }
+    }
+    if (raw == null) return;
+    final kind = raw['kind'];
+    if ((kind == 'wild' || kind == 'wild4') && _pendingWildColor == null) {
+      setState(() => _showColorPicker = true);
+      return;
+    }
+    await _act({
+      'type': 'play',
+      'cardId': id,
+      'sayUno': sayUno,
+      if (_pendingWildColor != null) 'color': colorToServer(_pendingWildColor),
     });
   }
 
-  void _toggleSelect(int index) {
-    setState(() => _selected = _selected == index ? null : index);
-  }
-
-  void _flipDiscard() {
-    setState(() => _showFrontDiscard = !_showFrontDiscard);
-  }
-
-  void _declareUno() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('UNO declared (UI preview)'),
-        duration: Duration(seconds: 1),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void _pauseMenu() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppTheme.navyPanel,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppTheme.radiusLg),
-        ),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppTheme.spaceLg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NeonButton(
-                  label: 'Settings',
-                  style: NeonButtonStyle.secondary,
-                  expand: true,
-                  onPressed: () {
-                    Navigator.pop(context);
-                    showSettingsSheet(this.context);
-                  },
-                ),
-                const SizedBox(height: AppTheme.spaceSm),
-                NeonButton(
-                  label: 'Preview Result Screen',
-                  expand: true,
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.of(this.context).pushReplacement(
-                      fadeRoute(
-                        ResultScreen(
-                          winnerName: widget.playerName,
-                          isLocalWinner: true,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: AppTheme.spaceSm),
-                NeonButton(
-                  label: 'Return Home',
-                  style: NeonButtonStyle.danger,
-                  expand: true,
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.of(this.context).pushAndRemoveUntil(
-                      fadeRoute(const HomeScreen()),
-                      (_) => false,
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Color _colorOf(String? name) => switch (name) {
+    'red' => AppTheme.cardRed,
+    'blue' => AppTheme.cardBlue,
+    'green' => AppTheme.cardGreen,
+    'yellow' => AppTheme.cardYellow,
+    _ => AppTheme.outline,
+  };
 
   @override
   Widget build(BuildContext context) {
+    final session = SessionScope.of(context);
+    final state = session.gameState;
+    final room = session.room;
+
+    if (state == null) {
+      return const ScreenShell(
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final handRaw = (state['hand'] as List?) ?? const [];
+    final players = (state['players'] as List?) ?? const [];
+    final playable = {
+      for (final id in (state['playableCardIds'] as List? ?? const [])) '$id',
+    };
+    final top = cardFromServer(
+      state['topDiscard'] is Map
+          ? Map<String, dynamic>.from(state['topDiscard'] as Map)
+          : null,
+    );
+    final currentId = '${state['currentPlayerId']}';
+    final myId = session.playerId;
+    final pending = state['pending'];
+    final pausedFor = state['pausedFor'];
+    final canDraw = state['canDraw'] == true;
+    final canPass = state['canPass'] == true;
+    final canDeclareUno = state['canDeclareUno'] == true;
+    final catchTarget = state['catchUnoTargetId']?.toString();
+    final direction = state['direction'] == -1 ? -1 : 1;
+    final currentColor = '${state['currentColor']}';
+    final rtt = session.lastRttMs;
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+
     return ScreenShell(
       padding: const EdgeInsets.symmetric(
         horizontal: AppTheme.spaceMd,
@@ -163,307 +155,333 @@ class _GameScreenState extends State<GameScreen> {
       ),
       child: Column(
         children: [
-          _TopBar(roomCode: widget.roomCode, onPause: _pauseMenu),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  session.statusBanner ??
+                      (pausedFor != null
+                          ? 'Paused — waiting for reconnect'
+                          : (session.connected ? 'Live' : 'Reconnecting…')),
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                direction == 1 ? Icons.redo_rounded : Icons.undo_rounded,
+                size: 18,
+                color: AppTheme.electricSoft,
+              ),
+              const SizedBox(width: 6),
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: _colorOf(currentColor),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white24),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${room?['code'] ?? ''}',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(letterSpacing: 2, color: AppTheme.electricSoft),
+              ),
+              const Spacer(),
+              Text(
+                rtt == null ? 'RTT —' : 'RTT ${rtt.toStringAsFixed(0)} ms',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              IconButton(
+                tooltip: 'Menu',
+                onPressed: () => showSettingsSheet(context),
+                icon: const Icon(Icons.pause_circle_outline_rounded),
+                color: AppTheme.text,
+              ),
+            ],
+          ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final opponents = players
+                    .where((p) => (p as Map)['id'] != myId)
+                    .toList();
                 return Stack(
                   children: [
-                    _OpponentRing(
-                      seats: _seats,
-                      activeIndex: _activeIndex,
-                      size: constraints.biggest,
-                    ),
+                    for (var i = 0; i < opponents.length; i++)
+                      _opponentAt(
+                        context,
+                        Map<String, dynamic>.from(opponents[i] as Map),
+                        i,
+                        opponents.length,
+                        currentId,
+                        constraints.biggest,
+                      ),
                     Align(
-                      alignment: const Alignment(0, -0.15),
-                      child: _Piles(
-                        showFront: _showFrontDiscard,
-                        onFlip: _flipDiscard,
+                      alignment: const Alignment(0, -0.1),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GameCard(
+                                width: narrow ? 48 : 56,
+                                faceUp: false,
+                                data: const CardData.number(SuitColor.blue, 1),
+                                onTap: canDraw && !session.actionPending
+                                    ? () => _act({'type': 'draw'})
+                                    : null,
+                              ),
+                              Text(
+                                'Draw ${state['drawCount'] ?? ''}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(width: AppTheme.spaceLg),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (top != null)
+                                GameCard(width: narrow ? 48 : 56, data: top)
+                              else
+                                SizedBox(
+                                  width: narrow ? 48 : 56,
+                                  height:
+                                      (narrow ? 48 : 56) / AppTheme.cardAspect,
+                                ),
+                              Text(
+                                'Discard',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
+                    if (_showColorPicker)
+                      Align(
+                        alignment: Alignment.center,
+                        child: _ColorPicker(
+                          onPick: (c) {
+                            setState(() {
+                              _pendingWildColor = c;
+                              _showColorPicker = false;
+                            });
+                            _playSelected();
+                          },
+                        ),
+                      ),
+                    if (pending is Map &&
+                        pending['type'] == 'chooseColor' &&
+                        pending['playerId'] == myId)
+                      Align(
+                        alignment: Alignment.center,
+                        child: _ColorPicker(
+                          onPick: (c) => _act({
+                            'type': 'chooseColor',
+                            'color': colorToServer(c),
+                          }),
+                        ),
+                      ),
+                    if (pending is Map &&
+                        pending['type'] == 'challengeWd4' &&
+                        pending['playerId'] == myId)
+                      Align(
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            NeonButton(
+                              label: 'Accept (+4)',
+                              onPressed: session.actionPending
+                                  ? null
+                                  : () => _act({
+                                      'type': 'challengeWd4',
+                                      'challenge': false,
+                                    }),
+                            ),
+                            const SizedBox(width: 8),
+                            NeonButton(
+                              label: 'Challenge',
+                              style: NeonButtonStyle.secondary,
+                              onPressed: session.actionPending
+                                  ? null
+                                  : () => _act({
+                                      'type': 'challengeWd4',
+                                      'challenge': true,
+                                    }),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 );
               },
             ),
           ),
-          _ActionRow(
-            onUno: _declareUno,
-            onEndTurnPreview: () {
-              setState(() {
-                _activeIndex = (_activeIndex + 1) % _seats.length;
-              });
-            },
+          Row(
+            children: [
+              NeonButton(
+                label: 'UNO',
+                style: NeonButtonStyle.secondary,
+                enabled:
+                    !session.actionPending &&
+                    (_selectedCardId != null || canDeclareUno),
+                onPressed: () async {
+                  if (_selectedCardId != null) {
+                    await _playSelected(sayUno: true);
+                  } else {
+                    await _act({'type': 'declareUno'});
+                  }
+                },
+              ),
+              if (catchTarget != null) ...[
+                const SizedBox(width: 8),
+                NeonButton(
+                  label: 'Catch',
+                  style: NeonButtonStyle.danger,
+                  enabled: !session.actionPending,
+                  onPressed: () =>
+                      _act({'type': 'catchUno', 'targetId': catchTarget}),
+                ),
+              ],
+              const SizedBox(width: 8),
+              NeonButton(
+                label: 'Play',
+                enabled:
+                    _selectedCardId != null &&
+                    playable.contains(_selectedCardId) &&
+                    !session.actionPending,
+                onPressed: () => _playSelected(),
+              ),
+              const SizedBox(width: 8),
+              NeonButton(
+                label: 'Pass',
+                style: NeonButtonStyle.ghost,
+                enabled: canPass && !session.actionPending,
+                onPressed: () => _act({'type': 'pass'}),
+              ),
+              const Spacer(),
+              NeonButton(
+                label: 'Home',
+                style: NeonButtonStyle.ghost,
+                onPressed: () async {
+                  await session.leaveRoom();
+                  if (!context.mounted) return;
+                  Navigator.of(context).pushAndRemoveUntil(
+                    fadeRoute(const HomeScreen()),
+                    (_) => false,
+                  );
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: AppTheme.spaceXs),
-          _HandStrip(
-            cards: _hand,
-            selected: _selected,
-            onSelect: _toggleSelect,
+          const SizedBox(height: 4),
+          SizedBox(
+            height: narrow ? 100 : 118,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: handRaw.length,
+              separatorBuilder: (_, _) =>
+                  SizedBox(width: handRaw.length > 12 ? 2 : 6),
+              itemBuilder: (context, index) {
+                final raw = Map<String, dynamic>.from(handRaw[index] as Map);
+                final data = cardFromServer(raw);
+                if (data == null) return const SizedBox.shrink();
+                final id = '${raw['id']}';
+                final isPlayable = playable.contains(id);
+                return Align(
+                  alignment: Alignment.bottomCenter,
+                  child: GameCard(
+                    width: handRaw.length > 14 ? 44 : (narrow ? 48 : 56),
+                    data: data,
+                    selected: _selectedCardId == id,
+                    playable: isPlayable && currentId == myId,
+                    dimmed:
+                        playable.isNotEmpty && currentId == myId && !isPlayable,
+                    onTap: () => setState(() {
+                      _selectedCardId = _selectedCardId == id ? null : id;
+                      _pendingWildColor = null;
+                      _showColorPicker = false;
+                    }),
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
     );
   }
-}
 
-class _Seat {
-  const _Seat({
-    required this.name,
-    required this.cards,
-    required this.isYou,
-    required this.isHost,
-  });
-
-  final String name;
-  final int cards;
-  final bool isYou;
-  final bool isHost;
-}
-
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.roomCode, required this.onPause});
-
-  final String roomCode;
-  final VoidCallback onPause;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Flexible(
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTheme.spaceSm + 2,
-              vertical: AppTheme.spaceXs + 2,
-            ),
-            decoration: BoxDecoration(
-              color: AppTheme.navyPanel,
-              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-              border: Border.all(color: AppTheme.outline),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.wifi_off_rounded,
-                  size: 14,
-                  color: AppTheme.textDim,
-                ),
-                const SizedBox(width: AppTheme.spaceXs + 2),
-                Flexible(
-                  child: Text(
-                    'UI preview · not connected',
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: AppTheme.spaceSm),
-        Text(
-          roomCode,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(letterSpacing: 2, color: AppTheme.electricSoft),
-        ),
-        const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTheme.spaceSm + 2,
-            vertical: AppTheme.spaceXs + 2,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-            border: Border.all(color: AppTheme.outline),
-          ),
-          child: Text('Timer —', style: Theme.of(context).textTheme.bodySmall),
-        ),
-        IconButton(
-          tooltip: 'Pause',
-          onPressed: onPause,
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          icon: const Icon(Icons.pause_circle_outline_rounded),
-          color: AppTheme.text,
-        ),
-      ],
-    );
-  }
-}
-
-class _Piles extends StatelessWidget {
-  const _Piles({required this.showFront, required this.onFlip});
-
-  final bool showFront;
-  final VoidCallback onFlip;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const GameCard(
-              width: 58,
-              faceUp: false,
-              data: CardData.number(SuitColor.blue, 1),
-            ),
-            const SizedBox(height: 4),
-            Text('Draw', style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-        const SizedBox(width: AppTheme.spaceLg),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PressScale(
-              onTap: onFlip,
-              child: CardFlip(
-                showFront: showFront,
-                front: const GameCard(
-                  width: 58,
-                  data: CardData.number(SuitColor.yellow, 5),
-                ),
-                back: const GameCard(
-                  width: 58,
-                  faceUp: false,
-                  data: CardData.number(SuitColor.yellow, 5),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text('Discard', style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({required this.onUno, required this.onEndTurnPreview});
-
-  final VoidCallback onUno;
-  final VoidCallback onEndTurnPreview;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        NeonButton(
-          label: 'UNO',
-          style: NeonButtonStyle.secondary,
-          onPressed: onUno,
-        ),
-        const Spacer(),
-        NeonButton(
-          label: 'Next turn (preview)',
-          style: NeonButtonStyle.ghost,
-          onPressed: onEndTurnPreview,
-        ),
-      ],
-    );
-  }
-}
-
-class _HandStrip extends StatelessWidget {
-  const _HandStrip({
-    required this.cards,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final List<CardData> cards;
-  final int? selected;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 118,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final cardW = math.max(
-            AppTheme.cardMinWidth,
-            math.min(62.0, constraints.maxWidth / 8.5),
-          );
-          return ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: cards.length,
-            separatorBuilder: (_, _) =>
-                const SizedBox(width: AppTheme.spaceXs + 2),
-            itemBuilder: (context, index) {
-              return Align(
-                alignment: Alignment.bottomCenter,
-                child: GameCard(
-                  key: ValueKey(index),
-                  width: cardW,
-                  data: cards[index],
-                  selected: selected == index,
-                  onTap: () => onSelect(index),
-                ),
-              );
-            },
-          );
-        },
+  Widget _opponentAt(
+    BuildContext context,
+    Map<String, dynamic> player,
+    int slot,
+    int total,
+    String currentId,
+    Size size,
+  ) {
+    final t = total == 1 ? 0.5 : slot / (total - 1);
+    final x = -0.85 + t * 1.7;
+    final y = -0.85 + math.sin(t * math.pi) * 0.25;
+    final name = '${player['name'] ?? player['id']}';
+    final short = name.length > 10 ? '${name.substring(0, 9)}…' : name;
+    return Align(
+      alignment: Alignment(x.clamp(-0.95, 0.95), y.clamp(-0.95, -0.35)),
+      child: PlayerBadge(
+        name: short,
+        cardCount: player['cardCount'] as int? ?? 0,
+        isActive: player['id'] == currentId,
+        compact: size.width < 700 || total > 6,
       ),
     );
   }
 }
 
-class _OpponentRing extends StatelessWidget {
-  const _OpponentRing({
-    required this.seats,
-    required this.activeIndex,
-    required this.size,
-  });
-
-  final List<_Seat> seats;
-  final int activeIndex;
-  final Size size;
+class _ColorPicker extends StatelessWidget {
+  const _ColorPicker({required this.onPick});
+  final ValueChanged<SuitColor> onPick;
 
   @override
   Widget build(BuildContext context) {
-    // Seat 0 is local player (hand strip); others around the table.
-    final opponents = <int>[for (var i = 1; i < seats.length; i++) i];
-    if (opponents.isEmpty) return const SizedBox.shrink();
-
-    return Stack(
-      children: [
-        for (var i = 0; i < opponents.length; i++)
-          _positionedSeat(
-            context,
-            index: opponents[i],
-            slot: i,
-            total: opponents.length,
-          ),
-      ],
-    );
-  }
-
-  Widget _positionedSeat(
-    BuildContext context, {
-    required int index,
-    required int slot,
-    required int total,
-  }) {
-    final seat = seats[index];
-    // Spread opponents along the top arc using relative alignments.
-    final t = total == 1 ? 0.5 : slot / (total - 1);
-    final x = -0.85 + t * 1.7;
-    final y = -0.85 + math.sin(t * math.pi) * 0.25;
-
-    return Align(
-      alignment: Alignment(x.clamp(-0.95, 0.95), y.clamp(-0.95, -0.35)),
-      child: PlayerBadge(
-        name: seat.name,
-        cardCount: seat.cards,
-        isHost: seat.isHost,
-        isYou: seat.isYou,
-        isActive: index == activeIndex,
-        compact: size.width < 700 || total > 6,
+    const colors = [
+      (SuitColor.red, AppTheme.cardRed),
+      (SuitColor.blue, AppTheme.cardBlue),
+      (SuitColor.green, AppTheme.cardGreen),
+      (SuitColor.yellow, AppTheme.cardYellow),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.navyPanel,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        border: Border.all(color: AppTheme.outline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (suit, color) in colors)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: PressScale(
+                onTap: () => onPick(suit),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white24),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

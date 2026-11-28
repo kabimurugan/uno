@@ -11,7 +11,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/**/*.test.ts",
-    "bench": "tsx test/bench.ts"
+    "bench": "tsx test/bench.ts",
+    "bench:mp": "tsx test/mp-bench.ts"
   },
   "engines": {
     "node": ">=20"
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

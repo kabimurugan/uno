@@ -3,6 +3,7 @@ export {
   applyAction,
   publicView,
   privateView,
+  actionHints,
   replenishDrawPile,
   createDeck,
   shuffle,

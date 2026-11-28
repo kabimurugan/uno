@@ -1,9 +1,9 @@
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../anim/motion.dart';
 import '../nav.dart';
+import '../net/session.dart';
+import '../net/session_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
 import 'lobby_screen.dart';
@@ -19,24 +19,26 @@ class CreateRoomScreen extends StatefulWidget {
 
 class _CreateRoomScreenState extends State<CreateRoomScreen> {
   int _limit = 4;
+  bool _busy = false;
+  String? _error;
 
-  String _code() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final rand = Random();
-    return List.generate(5, (_) => chars[rand.nextInt(chars.length)]).join();
-  }
-
-  void _create() {
-    Navigator.of(context).pushReplacement(
-      fadeRoute(
-        LobbyScreen(
-          playerName: widget.playerName,
-          roomCode: _code(),
-          playerLimit: _limit,
-          isHost: true,
-        ),
-      ),
-    );
+  Future<void> _create() async {
+    final session = SessionScope.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await session.createRoom(name: widget.playerName, maxPlayers: _limit);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(fadeRoute(const LobbyScreen()));
+    } on SessionError catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -101,31 +103,27 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                           divisions: 8,
                           value: _limit.toDouble(),
                           label: '$_limit',
-                          onChanged: (v) => setState(() => _limit = v.round()),
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() => _limit = v.round()),
                         ),
                       ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '2',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          Text(
-                            '10',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
+                      if (_error != null)
+                        Text(
+                          _error!,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppTheme.danger),
+                        ),
                     ],
                   ),
                 ),
               ),
             ),
             NeonButton(
-              label: 'Create Room',
+              label: _busy ? 'Creating…' : 'Create Room',
               icon: Icons.meeting_room_rounded,
               expand: true,
+              enabled: !_busy,
               onPressed: _create,
             ),
           ],

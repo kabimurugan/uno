@@ -57,6 +57,8 @@ class GameCard extends StatelessWidget {
     this.width = 64,
     this.faceUp = true,
     this.selected = false,
+    this.playable = false,
+    this.dimmed = false,
     this.onTap,
   });
 
@@ -64,6 +66,8 @@ class GameCard extends StatelessWidget {
   final double width;
   final bool faceUp;
   final bool selected;
+  final bool playable;
+  final bool dimmed;
   final VoidCallback? onTap;
 
   double get height => width / AppTheme.cardAspect;
@@ -83,18 +87,32 @@ class GameCard extends StatelessWidget {
       label: faceUp ? _label(data) : 'Card back',
       child: GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: FxPrefs.reduced.value ? Duration.zero : AppTheme.durNormal,
-          curve: AppTheme.curveSnap,
-          transform: Matrix4.translationValues(0, selected ? -12 : 0, 0),
-          transformAlignment: Alignment.center,
-          decoration: selected && !FxPrefs.reduced.value
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppTheme.cardRadius + 2),
-                  boxShadow: AppTheme.neonGlow(AppTheme.electric, blur: 12),
-                )
-              : null,
-          child: card,
+        child: Opacity(
+          opacity: dimmed ? 0.45 : 1,
+          child: AnimatedContainer(
+            duration: FxPrefs.reduced.value
+                ? Duration.zero
+                : AppTheme.durNormal,
+            curve: AppTheme.curveSnap,
+            transform: Matrix4.translationValues(
+              0,
+              selected ? -12 : (playable ? -4 : 0),
+              0,
+            ),
+            transformAlignment: Alignment.center,
+            decoration: (selected || playable) && !FxPrefs.reduced.value
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      AppTheme.cardRadius + 2,
+                    ),
+                    boxShadow: AppTheme.neonGlow(
+                      selected ? AppTheme.electric : AppTheme.violet,
+                      blur: selected ? 12 : 8,
+                    ),
+                  )
+                : null,
+            child: card,
+          ),
         ),
       ),
     );

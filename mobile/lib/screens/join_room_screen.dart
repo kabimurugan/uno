@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../anim/motion.dart';
 import '../nav.dart';
+import '../net/session.dart';
+import '../net/session_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
 import 'lobby_screen.dart';
@@ -19,6 +21,7 @@ class JoinRoomScreen extends StatefulWidget {
 class _JoinRoomScreenState extends State<JoinRoomScreen> {
   final _codeController = TextEditingController();
   String? _error;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -26,7 +29,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     super.dispose();
   }
 
-  void _join() {
+  Future<void> _join() async {
     final code = _codeController.text.trim().toUpperCase();
     if (code.length != 5) {
       setState(() => _error = 'Enter a 5-character room code');
@@ -37,16 +40,22 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       return;
     }
 
-    Navigator.of(context).pushReplacement(
-      fadeRoute(
-        LobbyScreen(
-          playerName: widget.playerName,
-          roomCode: code,
-          playerLimit: 10,
-          isHost: false,
-        ),
-      ),
-    );
+    final session = SessionScope.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await session.joinRoom(code: code, name: widget.playerName);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(fadeRoute(const LobbyScreen()));
+    } on SessionError catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -98,9 +107,10 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
               ),
             ),
             NeonButton(
-              label: 'Join Room',
+              label: _busy ? 'Joining…' : 'Join Room',
               icon: Icons.login_rounded,
               expand: true,
+              enabled: !_busy,
               onPressed: _join,
             ),
           ],

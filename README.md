@@ -57,6 +57,27 @@ Health check: `GET http://localhost:3000/health` → `{ "status": "ok" }`
 | Server | `npm run bench`     | Local engine benchmarks |
 | Server | `npm run build`     | Compile to `dist/`      |
 
+## Multiplayer (Phases 4–5)
+
+```bash
+# Terminal 1 — server
+cd server
+npm run dev
+
+# Phones / APK: pass the PC LAN IP (not localhost)
+cd mobile
+flutter run --dart-define=SERVER_URL=http://<YOUR_LAN_IP>:3000
+
+# Or install a debug APK built with the same define:
+flutter build apk --debug --dart-define=SERVER_URL=http://<YOUR_LAN_IP>:3000
+```
+
+- Event contract: `server/src/EVENTS.md`
+- Disconnect / abandon / rematch: `server/src/POLICY.md`
+- Debug Android allows cleartext HTTP to the LAN server; production must use TLS (`wss://`).
+- Local settings (sound, reduced effects) persist via `shared_preferences`.
+- Gameplay latency bench (localhost only): `cd server && npm run bench:mp`
+
 ## Notes
 
 - Real human players only; no AI opponents.

@@ -239,9 +239,62 @@ export function publicView(game: Game): PublicState {
   };
 }
 
+/** Non-mutating hints for UI — authoritative validation remains in applyAction. */
+export function actionHints(
+  game: Game,
+  playerId: string,
+): {
+  playableCardIds: string[];
+  canDraw: boolean;
+  canPass: boolean;
+  canDeclareUno: boolean;
+  catchUnoTargetId: string | null;
+} {
+  const state = game.state;
+  const { index, player } = findPlayer(state, playerId);
+  const catchUnoTargetId =
+    state.unoCatchable && state.unoCatchable.playerId !== playerId
+      ? state.unoCatchable.playerId
+      : null;
+
+  if (state.status !== "playing" || state.pending) {
+    return {
+      playableCardIds: [],
+      canDraw: false,
+      canPass: false,
+      canDeclareUno: false,
+      catchUnoTargetId,
+    };
+  }
+
+  const isTurn = index === state.currentPlayerIndex;
+  const playableCardIds: string[] = [];
+  if (isTurn) {
+    const topCard = top(state);
+    for (const card of player.hand) {
+      if (state.drawnCardId && state.drawnCardId !== card.id) continue;
+      if (cardMatches(card, topCard, state.currentColor)) {
+        playableCardIds.push(card.id);
+      }
+    }
+  }
+
+  return {
+    playableCardIds,
+    canDraw: isTurn && !state.drawnCardId,
+    canPass: isTurn && state.drawnCardId !== null,
+    canDeclareUno: player.hand.length === 1 && !player.saidUno,
+    catchUnoTargetId,
+  };
+}
+
 export function privateView(game: Game, playerId: string): PrivateState {
   const { player } = findPlayer(game.state, playerId);
-  return { ...publicView(game), hand: player.hand.slice() };
+  return {
+    ...publicView(game),
+    hand: player.hand.slice(),
+    ...actionHints(game, playerId),
+  };
 }
 
 function assertCanAct(state: GameState, playerId: string): {

@@ -61,7 +61,7 @@ class _SettingsBody extends StatelessWidget {
                   value: sound,
                   activeThumbColor: AppTheme.navyDeep,
                   activeTrackColor: AppTheme.electric,
-                  onChanged: (v) => FxPrefs.sound.value = v,
+                  onChanged: (v) => FxPrefs.setSound(v),
                 );
               },
             ),
@@ -75,7 +75,7 @@ class _SettingsBody extends StatelessWidget {
                   value: reduced,
                   activeThumbColor: AppTheme.navyDeep,
                   activeTrackColor: AppTheme.violet,
-                  onChanged: (v) => FxPrefs.reduced.value = v,
+                  onChanged: (v) => FxPrefs.setReduced(v),
                 );
               },
             ),

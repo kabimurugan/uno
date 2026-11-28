@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:card_game/anim/motion.dart';
 import 'package:card_game/fx_prefs.dart';
 import 'package:card_game/main.dart';
+import 'package:card_game/net/session.dart';
+import 'package:card_game/net/session_scope.dart';
 import 'package:card_game/screens/home_screen.dart';
 import 'package:card_game/screens/join_room_screen.dart';
 import 'package:card_game/theme/app_theme.dart';
@@ -16,7 +18,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(800, 400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(const CardGameApp());
+    await tester.pumpWidget(CardGameApp(session: GameSession()));
     await tester.pump(const Duration(milliseconds: 700));
 
     expect(find.text(AppTheme.brand), findsOneWidget);
@@ -24,11 +26,15 @@ void main() {
     expect(find.text('Join Room'), findsOneWidget);
   });
 
-  testWidgets('home validates empty player name', (tester) async {
+  testWidgets('home validates empty player name when connected', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(800, 400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(const CardGameApp());
+    final session = GameSession();
+    session.connected = true;
+    await tester.pumpWidget(CardGameApp(session: session));
     await tester.pump(const Duration(milliseconds: 700));
 
     await tester.tap(find.text('Create Room'));
@@ -43,9 +49,12 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark(),
-        home: const JoinRoomScreen(playerName: 'Ada'),
+      SessionScope(
+        session: GameSession(),
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const JoinRoomScreen(playerName: 'Ada'),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -75,9 +84,22 @@ void main() {
       ),
     );
     await tester.pump();
-    // Static highlight path should not schedule continuous frames.
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('narrow landscape home keeps primary actions', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final session = GameSession();
+    session.connected = true;
+    await tester.pumpWidget(CardGameApp(session: session));
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(find.text('Create Room'), findsOneWidget);
+    expect(find.text('Join Room'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('game card paints number and wild variants', (tester) async {
