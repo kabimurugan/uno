@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fx_prefs.dart';
 import 'net/session.dart';
 import 'net/session_scope.dart';
-import 'screens/home_screen.dart';
+import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -17,7 +19,8 @@ Future<void> main() async {
   await FxPrefs.load();
 
   final session = GameSession();
-  await session.connect();
+  // Connect in background so splash can animate immediately.
+  unawaited(session.connect());
 
   runApp(CardGameApp(session: session));
 }
@@ -35,7 +38,7 @@ class CardGameApp extends StatelessWidget {
         title: AppTheme.brand,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.dark(),
-        home: const HomeScreen(),
+        home: const SplashScreen(),
       ),
     );
   }

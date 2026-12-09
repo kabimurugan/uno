@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../anim/motion.dart';
+import '../audio/volt_audio.dart';
+import '../fx/particles.dart';
+import '../fx_prefs.dart';
 import '../nav.dart';
 import '../net/session.dart';
 import '../net/session_scope.dart';
@@ -20,11 +23,17 @@ class _ResultScreenState extends State<ResultScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _burst = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1200),
+    duration: const Duration(milliseconds: 1400),
   )..forward();
   GameSession? _session;
   bool _rematching = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    VoltAudio.win();
+  }
 
   @override
   void didChangeDependencies() {
@@ -81,118 +90,142 @@ class _ResultScreenState extends State<ResultScreen>
         ? '${result?['reason'] ?? 'Abandoned'}'
         : '${result?['winnerName'] ?? 'Unknown'}';
     final youWon = !isAbandoned && result?['winnerId'] == session.playerId;
+    final accent = isAbandoned
+        ? AppTheme.danger
+        : (youWon ? AppTheme.gold : AppTheme.violet);
 
     return ScreenShell(
+      colorWash: accent,
       child: FadeRise(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedBuilder(
-                  animation: _burst,
-                  builder: (context, child) {
-                    final t = Curves.easeOutCubic.transform(_burst.value);
-                    return Transform.scale(
-                      scale: 0.86 + t * 0.14,
-                      child: Opacity(opacity: t, child: child),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(AppTheme.spaceLg),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: AppTheme.neonGlow(
-                        isAbandoned
-                            ? AppTheme.danger
-                            : (youWon ? AppTheme.electric : AppTheme.violet),
-                        blur: 28,
-                      ),
-                      gradient: RadialGradient(
-                        colors: [
-                          isAbandoned
-                              ? AppTheme.danger
-                              : (youWon ? AppTheme.electric : AppTheme.violet),
-                          AppTheme.electric,
-                          Colors.transparent,
-                        ],
-                        stops: const [0.15, 0.45, 1],
-                      ),
-                    ),
-                    child: Icon(
-                      isAbandoned
-                          ? Icons.link_off_rounded
-                          : Icons.emoji_events_rounded,
-                      size: 56,
-                      color: AppTheme.text,
-                    ),
-                  ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight,
+                  maxWidth: 520,
                 ),
-                const SizedBox(height: AppTheme.spaceLg),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(letterSpacing: 3),
-                ),
-                Text(
-                  subtitle,
-                  style: Theme.of(context).textTheme.displayLarge
-                      ?.copyWith(fontSize: 32, letterSpacing: 1),
-                  textAlign: TextAlign.center,
-                ),
-                if (!isAbandoned)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      youWon ? 'You win' : 'You lose',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _error!,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppTheme.danger),
-                    ),
-                  ),
-                const SizedBox(height: AppTheme.spaceXl),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    if (session.canRematch)
-                      NeonButton(
-                        label: _rematching ? 'Starting…' : 'Rematch',
-                        icon: Icons.replay_rounded,
-                        enabled: !_rematching,
-                        onPressed: _rematch,
-                      )
-                    else
-                      Text(
-                        'Waiting for host rematch…',
-                        style: Theme.of(context).textTheme.bodySmall,
+                    if (!isAbandoned && FxPrefs.particleBudget > 0)
+                      SizedBox(
+                        height: 280,
+                        child: ParticleBurst(
+                          color: AppTheme.gold,
+                          count: FxPrefs.particleBudget,
+                        ),
                       ),
-                    const SizedBox(width: 12),
-                    NeonButton(
-                      label: 'Home',
-                      style: NeonButtonStyle.ghost,
-                      icon: Icons.home_rounded,
-                      onPressed: () async {
-                        await session.leaveRoom();
-                        if (!context.mounted) return;
-                        Navigator.of(context).pushAndRemoveUntil(
-                          fadeRoute(const HomeScreen()),
-                          (_) => false,
-                        );
-                      },
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AnimatedBuilder(
+                          animation: _burst,
+                          builder: (context, child) {
+                            final t = Curves.easeOutBack.transform(
+                              _burst.value,
+                            );
+                            return Transform.scale(
+                              scale: 0.75 + t * 0.25,
+                              child: Opacity(
+                                opacity: t.clamp(0, 1),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(AppTheme.spaceLg),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              boxShadow: AppTheme.neonGlow(accent, blur: 32),
+                              gradient: RadialGradient(
+                                colors: [
+                                  accent,
+                                  AppTheme.electric,
+                                  Colors.transparent,
+                                ],
+                                stops: const [0.15, 0.45, 1],
+                              ),
+                            ),
+                            child: Icon(
+                              isAbandoned
+                                  ? Icons.link_off_rounded
+                                  : Icons.emoji_events_rounded,
+                              size: 64,
+                              color: AppTheme.text,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.spaceLg),
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(letterSpacing: 4),
+                        ),
+                        Text(
+                          subtitle,
+                          style: Theme.of(context).textTheme.displayLarge
+                              ?.copyWith(fontSize: 34, letterSpacing: 2),
+                          textAlign: TextAlign.center,
+                        ),
+                        if (!isAbandoned)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              youWon ? 'You win' : 'You lose',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(color: accent),
+                            ),
+                          ),
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              _error!,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppTheme.danger),
+                            ),
+                          ),
+                        const SizedBox(height: AppTheme.spaceXl),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            if (session.canRematch)
+                              NeonButton(
+                                label: _rematching ? 'Starting…' : 'Rematch',
+                                icon: Icons.replay_rounded,
+                                enabled: !_rematching,
+                                onPressed: _rematch,
+                              )
+                            else
+                              Text(
+                                'Waiting for host rematch…',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            NeonButton(
+                              label: 'Home',
+                              style: NeonButtonStyle.ghost,
+                              icon: Icons.home_rounded,
+                              onPressed: () async {
+                                await session.leaveRoom();
+                                if (!context.mounted) return;
+                                Navigator.of(context).pushAndRemoveUntil(
+                                  fadeRoute(const HomeScreen()),
+                                  (_) => false,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

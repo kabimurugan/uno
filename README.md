@@ -60,22 +60,27 @@ Health check: `GET http://localhost:3000/health` → `{ "status": "ok" }`
 ## Multiplayer (Phases 4–5)
 
 ```bash
-# Terminal 1 — server
+# Terminal 1 — server (binds 0.0.0.0:3000)
 cd server
 npm run dev
 
-# Phones / APK: pass the PC LAN IP (not localhost)
+# Detect PC LAN IPv4 (Windows example):
+# Get-NetIPAddress -AddressFamily IPv4 | ? IPAddress -notlike '127.*'
+
+# Phones / APK: pass the PC LAN IP (not 127.0.0.1)
 cd mobile
-flutter run --dart-define=SERVER_URL=http://<YOUR_LAN_IP>:3000
+flutter run --dart-define=SERVER_URL=http://192.168.1.14:3000
 
 # Or install a debug APK built with the same define:
-flutter build apk --debug --dart-define=SERVER_URL=http://<YOUR_LAN_IP>:3000
+flutter build apk --debug --dart-define=SERVER_URL=http://192.168.1.14:3000
 ```
 
 - Event contract: `server/src/EVENTS.md`
 - Disconnect / abandon / rematch: `server/src/POLICY.md`
 - Debug Android allows cleartext HTTP to the LAN server; production must use TLS (`wss://`).
-- Local settings (sound, reduced effects) persist via `shared_preferences`.
+- Windows Firewall: keep enabled; allow inbound TCP 3000 on the Private profile (Node.js rules or a dedicated “VOLT Game Server 3000” rule).
+- Local settings (sound, SFX, BGM flag, haptics, graphics quality, reduced motion) persist via `shared_preferences`.
+- Client UI is a cinematic VOLT redesign (Flutter CustomPainter arena — no Flame); multiplayer/net contracts unchanged.
 - Gameplay latency bench (localhost only): `cd server && npm run bench:mp`
 
 ## Notes

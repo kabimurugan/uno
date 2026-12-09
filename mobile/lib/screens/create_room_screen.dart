@@ -66,62 +66,75 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Player limit',
-                        style: Theme.of(context).textTheme.titleMedium,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                        maxWidth: 520,
                       ),
-                      const SizedBox(height: AppTheme.spaceSm),
-                      Text(
-                        '$_limit players',
-                        style: Theme.of(context).textTheme.displayLarge
-                            ?.copyWith(
-                              fontSize: 36,
-                              letterSpacing: 1,
-                              color: AppTheme.electricSoft,
-                            ),
-                      ),
-                      SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          activeTrackColor: AppTheme.electric,
-                          inactiveTrackColor: AppTheme.outline,
-                          thumbColor: AppTheme.electricSoft,
-                          overlayColor: AppTheme.electric.withValues(
-                            alpha: 0.15,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: GlassPanel(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Player limit',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: AppTheme.spaceSm),
+                              Text(
+                                '$_limit players',
+                                style: Theme.of(context).textTheme.displayLarge
+                                    ?.copyWith(
+                                      fontSize: 40,
+                                      letterSpacing: 2,
+                                      color: AppTheme.electricSoft,
+                                    ),
+                              ),
+                              SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  activeTrackColor: AppTheme.electric,
+                                  inactiveTrackColor: AppTheme.outline,
+                                  thumbColor: AppTheme.electricSoft,
+                                  overlayColor: AppTheme.electric.withValues(
+                                    alpha: 0.15,
+                                  ),
+                                ),
+                                child: Slider(
+                                  min: 2,
+                                  max: 10,
+                                  divisions: 8,
+                                  value: _limit.toDouble(),
+                                  label: '$_limit',
+                                  onChanged: _busy
+                                      ? null
+                                      : (v) =>
+                                            setState(() => _limit = v.round()),
+                                ),
+                              ),
+                              if (_error != null)
+                                Text(
+                                  _error!,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: AppTheme.danger),
+                                ),
+                            ],
                           ),
                         ),
-                        child: Slider(
-                          min: 2,
-                          max: 10,
-                          divisions: 8,
-                          value: _limit.toDouble(),
-                          label: '$_limit',
-                          onChanged: _busy
-                              ? null
-                              : (v) => setState(() => _limit = v.round()),
-                        ),
                       ),
-                      if (_error != null)
-                        Text(
-                          _error!,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppTheme.danger),
-                        ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ),
             NeonButton(
               label: _busy ? 'Creating…' : 'Create Room',
-              icon: Icons.meeting_room_rounded,
+              icon: Icons.bolt_rounded,
               expand: true,
               enabled: !_busy,
               onPressed: _create,

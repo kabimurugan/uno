@@ -106,11 +106,19 @@ class GameSession extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     void onError(dynamic e) {
-      connectionError = e.toString();
+      connectionError = friendlyConnectError(serverUrl, e);
       connected = false;
-      statusBanner = 'Server error';
+      statusBanner = 'Server unreachable';
       notifyListeners();
     }
+
+    // Surface a clear timeout if the socket never connects.
+    Future<void>.delayed(const Duration(seconds: 8), () {
+      if (!identical(_socket, socket) || connected) return;
+      connectionError ??=
+          'Timed out reaching $serverUrl — start the server and check Wi‑Fi.';
+      notifyListeners();
+    });
 
     void onRoom(dynamic data) {
       room = _asJson(data);
@@ -376,4 +384,23 @@ class GameSession extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(disconnect(notify: false));
     super.dispose();
   }
+}
+
+/// Human-readable Socket.IO connect failures for the home status chip.
+String friendlyConnectError(String serverUrl, dynamic error) {
+  final raw = error?.toString() ?? '';
+  final lower = raw.toLowerCase();
+  if (lower.contains('timeout') || lower.contains('timed out')) {
+    return 'Timed out reaching $serverUrl — is the PC server running?';
+  }
+  if (lower.contains('refused') || lower.contains('connection error')) {
+    return 'Cannot reach $serverUrl — check Wi‑Fi, firewall, and SERVER_URL.';
+  }
+  if (lower.contains('failed host lookup') || lower.contains('nxdomain')) {
+    return 'Invalid server host in $serverUrl';
+  }
+  if (raw.isEmpty) {
+    return 'Cannot connect to $serverUrl';
+  }
+  return 'Cannot connect to $serverUrl ($raw)';
 }

@@ -2,11 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../anim/motion.dart';
+import '../audio/volt_audio.dart';
 import '../nav.dart';
 import '../net/session.dart';
 import '../net/session_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
+import '../widgets/player_seat.dart';
 import 'game_screen.dart';
 import 'home_screen.dart';
 
@@ -21,6 +23,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   bool _starting = false;
   String? _error;
   GameSession? _session;
+  int _lastCount = 0;
 
   @override
   void didChangeDependencies() {
@@ -43,6 +46,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
     if (!mounted) return;
     final session = _session;
     if (session == null) return;
+    final players = (session.room?['players'] as List?) ?? const [];
+    if (players.length != _lastCount) {
+      if (players.length > _lastCount) VoltAudio.join();
+      _lastCount = players.length;
+    }
     if (session.gameState != null && session.room?['status'] == 'playing') {
       Navigator.of(context).pushReplacement(fadeRoute(const GameScreen()));
       return;
@@ -128,13 +136,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               ],
             ),
             const SizedBox(height: AppTheme.spaceMd),
-            Container(
-              padding: const EdgeInsets.all(AppTheme.spaceMd),
-              decoration: BoxDecoration(
-                color: AppTheme.navyPanel.withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                border: Border.all(color: AppTheme.outline),
-              ),
+            GlassPanel(
               child: Row(
                 children: [
                   Column(
@@ -148,8 +150,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         code,
                         style: Theme.of(context).textTheme.headlineMedium
                             ?.copyWith(
-                              letterSpacing: 4,
+                              letterSpacing: 6,
                               color: AppTheme.electricSoft,
+                              shadows: AppTheme.neonGlow(
+                                AppTheme.electric,
+                                blur: 12,
+                              ),
                             ),
                       ),
                     ],
@@ -177,7 +183,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   crossAxisCount: 4,
                   mainAxisSpacing: AppTheme.spaceSm,
                   crossAxisSpacing: AppTheme.spaceSm,
-                  childAspectRatio: 2.4,
+                  childAspectRatio: 2.2,
                 ),
                 itemBuilder: (context, index) {
                   if (index >= players.length) {
@@ -185,7 +191,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                        border: Border.all(color: AppTheme.outline),
+                        border: Border.all(
+                          color: AppTheme.outline.withValues(alpha: 0.5),
+                        ),
                       ),
                       child: Text(
                         'Open slot',
@@ -194,12 +202,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     );
                   }
                   final p = Map<String, dynamic>.from(players[index] as Map);
-                  return PlayerBadge(
+                  return PlayerSeat(
                     name: '${p['name']}',
                     cardCount: 0,
                     isHost: p['id'] == hostId,
                     isYou: p['id'] == session.playerId,
                     isActive: p['connected'] == true,
+                    connected: p['connected'] == true,
                   );
                 },
               ),

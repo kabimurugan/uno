@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../anim/motion.dart';
+import '../audio/volt_audio.dart';
+import '../fx/arena_backdrop.dart';
 import '../theme/app_theme.dart';
 
 enum NeonButtonStyle { primary, secondary, ghost, danger }
@@ -91,7 +93,12 @@ class NeonButton extends StatelessWidget {
 
     return PressScale(
       enabled: isEnabled,
-      onTap: onPressed,
+      onTap: isEnabled
+          ? () {
+              VoltAudio.tap();
+              onPressed?.call();
+            }
+          : null,
       child: expand ? SizedBox(width: double.infinity, child: child) : child,
     );
   }
@@ -251,38 +258,23 @@ class ScreenShell extends StatelessWidget {
     required this.child,
     this.padding,
     this.topTrailing,
+    this.colorWash,
   });
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final Widget? topTrailing;
+  final Color? colorWash;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppTheme.navyDeep, AppTheme.navy, Color(0xFF0C1230)],
-          ),
-        ),
+      body: ArenaBackdrop(
+        colorWash: colorWash,
         child: SafeArea(
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Soft ambient orbs (static — no continuous paint cost beyond first frame)
-              const Positioned(
-                left: -40,
-                top: -30,
-                child: _GlowOrb(color: AppTheme.electric, size: 160),
-              ),
-              const Positioned(
-                right: -50,
-                bottom: -40,
-                child: _GlowOrb(color: AppTheme.violet, size: 180),
-              ),
               Positioned.fill(
                 child: Padding(
                   padding:
@@ -291,7 +283,12 @@ class ScreenShell extends StatelessWidget {
                         horizontal: AppTheme.spaceLg,
                         vertical: AppTheme.spaceMd,
                       ),
-                  child: child,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    child: child,
+                  ),
                 ),
               ),
               if (topTrailing != null)
@@ -308,25 +305,24 @@ class ScreenShell extends StatelessWidget {
   }
 }
 
-class _GlowOrb extends StatelessWidget {
-  const _GlowOrb({required this.color, required this.size});
+/// Glass panel used for pause / lobby chrome.
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({super.key, required this.child, this.padding});
 
-  final Color color;
-  final double size;
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color.withValues(alpha: 0.18), color.withValues(alpha: 0)],
-          ),
-        ),
+    return Container(
+      padding: padding ?? const EdgeInsets.all(AppTheme.spaceMd),
+      decoration: BoxDecoration(
+        color: AppTheme.glass,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: AppTheme.outline),
+        boxShadow: AppTheme.neonGlow(AppTheme.electric, blur: 18),
       ),
+      child: child,
     );
   }
 }

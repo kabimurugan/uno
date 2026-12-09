@@ -157,7 +157,30 @@ class CardFacePainter extends CustomPainter {
       ..color = data.isWild ? Colors.transparent : _suitColor(data.suit!);
     if (fill != null) paint.shader = fill;
 
+    // Drop shadow slab for depth
+    canvas.drawRRect(
+      r.shift(const Offset(0, 2.5)),
+      Paint()..color = Colors.black.withValues(alpha: 0.35),
+    );
     canvas.drawRRect(r, paint);
+
+    // Specular rim
+    canvas.drawRRect(
+      r,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.28),
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.25),
+          ],
+          stops: const [0, 0.45, 1],
+        ).createShader(Offset.zero & size)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
 
     // Inner white oval panel for readability
     final inset = RRect.fromRectAndRadius(

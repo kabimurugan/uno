@@ -5,6 +5,8 @@ import { RoomManager } from "./rooms.js";
 import { attachSocketHub } from "./socket-hub.js";
 
 const port = Number(process.env.PORT) || 3000;
+/** Bind all interfaces so LAN phones can connect (override with HOST). */
+const host = process.env.HOST || "0.0.0.0";
 const rooms = new RoomManager();
 
 const server = http.createServer((req, res) => {
@@ -43,9 +45,10 @@ const pruneTimer = setInterval(() => {
 }, 60_000);
 pruneTimer.unref();
 
-server.listen(port, () => {
-  console.log(`server listening on http://localhost:${port}`);
-  console.log("socket.io ready");
+server.listen(port, host, () => {
+  console.log(`server listening on http://${host}:${port}`);
+  console.log(`local health: http://127.0.0.1:${port}/health`);
+  console.log("socket.io ready — phones need this PC LAN IP in SERVER_URL");
 });
 
 function shutdown(): void {

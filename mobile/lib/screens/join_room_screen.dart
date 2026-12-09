@@ -83,27 +83,42 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: NeonField(
-                    controller: _codeController,
-                    label: 'Room code',
-                    hint: 'ABCD1',
-                    maxLength: 5,
-                    errorText: _error,
-                    textCapitalization: TextCapitalization.characters,
-                    keyboardType: TextInputType.visiblePassword,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
-                      UpperCaseTextFormatter(),
-                    ],
-                    onChanged: (_) {
-                      if (_error != null) setState(() => _error = null);
-                    },
-                  ),
-                ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                        maxWidth: 420,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: GlassPanel(
+                          child: NeonField(
+                            controller: _codeController,
+                            label: 'Room code',
+                            hint: 'ABCD1',
+                            maxLength: 5,
+                            errorText: _error,
+                            textCapitalization: TextCapitalization.characters,
+                            keyboardType: TextInputType.visiblePassword,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[A-Za-z0-9]'),
+                              ),
+                              UpperCaseTextFormatter(),
+                            ],
+                            onChanged: (_) {
+                              if (_error != null) {
+                                setState(() => _error = null);
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             NeonButton(

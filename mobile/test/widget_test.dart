@@ -8,20 +8,29 @@ import 'package:card_game/net/session.dart';
 import 'package:card_game/net/session_scope.dart';
 import 'package:card_game/screens/home_screen.dart';
 import 'package:card_game/screens/join_room_screen.dart';
+import 'package:card_game/screens/settings_sheet.dart';
+import 'package:card_game/screens/splash_screen.dart';
 import 'package:card_game/theme/app_theme.dart';
 import 'package:card_game/widgets/game_card.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('home shows brand and actions', (tester) async {
+  testWidgets('splash shows brand then can reach home', (tester) async {
+    FxPrefs.reduced.value = true;
+    addTearDown(() => FxPrefs.reduced.value = false);
+
     await tester.binding.setSurfaceSize(const Size(800, 400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(CardGameApp(session: GameSession()));
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text(AppTheme.brand), findsWidgets);
 
-    expect(find.text(AppTheme.brand), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2000));
+    await tester.pump(); // avoid pumpAndSettle — ambient animations may loop
+    expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.text('Create Room'), findsOneWidget);
     expect(find.text('Join Room'), findsOneWidget);
   });
@@ -34,7 +43,12 @@ void main() {
 
     final session = GameSession();
     session.connected = true;
-    await tester.pumpWidget(CardGameApp(session: session));
+    await tester.pumpWidget(
+      SessionScope(
+        session: session,
+        child: MaterialApp(theme: AppTheme.dark(), home: const HomeScreen()),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 700));
 
     await tester.tap(find.text('Create Room'));
@@ -45,6 +59,9 @@ void main() {
   });
 
   testWidgets('join room validates short codes', (tester) async {
+    FxPrefs.reduced.value = true;
+    addTearDown(() => FxPrefs.reduced.value = false);
+
     await tester.binding.setSurfaceSize(const Size(900, 500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -57,7 +74,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
 
     await tester.tap(find.text('Join Room').last);
     await tester.pump();
@@ -88,13 +106,50 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
+  testWidgets('settings sheet fits small landscape without overflow', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showSettingsSheet(context),
+                child: const Text('Open settings'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Master sound'), findsOneWidget);
+    expect(find.text('Reduced motion'), findsOneWidget);
+    expect(find.text('Graphics quality'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('narrow landscape home keeps primary actions', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final session = GameSession();
     session.connected = true;
-    await tester.pumpWidget(CardGameApp(session: session));
+    await tester.pumpWidget(
+      SessionScope(
+        session: session,
+        child: MaterialApp(theme: AppTheme.dark(), home: const HomeScreen()),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 700));
 
     expect(find.text('Create Room'), findsOneWidget);
