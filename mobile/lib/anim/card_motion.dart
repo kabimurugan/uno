@@ -20,6 +20,7 @@ class FanHand extends StatelessWidget {
     this.onCardDragUpdate,
     this.onCardDragEnd,
     this.draggingCardId,
+    this.hiddenCardId,
     this.drawnCardId,
     this.maxVisibleCount,
     this.highlightPlayable = true,
@@ -35,6 +36,7 @@ class FanHand extends StatelessWidget {
   final void Function(Offset globalPos, Offset delta)? onCardDragUpdate;
   final void Function(Offset velocity)? onCardDragEnd;
   final String? draggingCardId;
+  final String? hiddenCardId;
   final String? drawnCardId;
   final int? maxVisibleCount;
   final bool highlightPlayable;
@@ -45,9 +47,13 @@ class FanHand extends StatelessWidget {
     final narrow = MediaQuery.sizeOf(context).width < 700 || screenH < 390;
     final handHeight = narrow ? 104.0 : 126.0;
 
-    final visibleCards = maxVisibleCount == null || maxVisibleCount! >= cards.length
+    final baseCards = hiddenCardId == null
         ? cards
-        : cards.take(maxVisibleCount!.clamp(0, cards.length)).toList();
+        : cards.where((c) => c.id != hiddenCardId).toList();
+    final visibleCards =
+        maxVisibleCount == null || maxVisibleCount! >= baseCards.length
+        ? baseCards
+        : baseCards.take(maxVisibleCount!.clamp(0, baseCards.length)).toList();
 
     if (visibleCards.isEmpty) return SizedBox(height: handHeight);
 
@@ -249,7 +255,7 @@ class CardFlightSpec {
     required this.to,
     this.faceUp = true,
     this.delay = Duration.zero,
-    this.duration = const Duration(milliseconds: 340),
+    this.duration = const Duration(milliseconds: 220),
   });
 
   final int id;
@@ -320,8 +326,8 @@ class _FlyingCardWidgetState extends State<FlyingCardWidget>
     return AnimatedBuilder(
       animation: _c,
       builder: (context, child) {
-        final t = Curves.easeOutCubic.transform(_c.value);
-        final arcLift = math.sin(t * math.pi) * 24;
+        final t = Curves.easeOutQuart.transform(_c.value);
+        final arcLift = math.sin(t * math.pi) * 20;
         final pos =
             Offset.lerp(startPx, endPx, t)! - Offset(cardW / 2, 34 + arcLift);
         final scale = 0.86 + math.sin(t * math.pi) * 0.2;

@@ -14,8 +14,6 @@ List<Alignment> seatAlignments(int opponentCount) {
     return const [Alignment(-0.82, -0.45), Alignment(0.82, -0.45)];
   }
   if (opponentCount == 3) {
-    // Classic 4-player layout matching the reference screenshot:
-    // Left opponent, Top-Right/Top opponent, Right opponent.
     return const [
       Alignment(-0.92, -0.35),
       Alignment(0.08, -0.92),
@@ -31,7 +29,7 @@ List<Alignment> seatAlignments(int opponentCount) {
 }
 
 /// Comic-arcade player seat with square framed portrait, bold nameplate,
-/// starburst active-turn glow, card-count box, and fanned UNO card backs.
+/// GPU-composited starburst glow, card-count box, and fanned UNO card backs.
 class PlayerSeat extends StatelessWidget {
   const PlayerSeat({
     super.key,
@@ -136,8 +134,12 @@ class _ComicAvatarCardState extends State<_ComicAvatarCard>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 950),
+    duration: const Duration(milliseconds: 900),
   );
+  late final Animation<double> _scale = Tween(
+    begin: 1.38,
+    end: 1.56,
+  ).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut));
 
   @override
   void initState() {
@@ -178,7 +180,6 @@ class _ComicAvatarCardState extends State<_ComicAvatarCard>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Nameplate banner (cyan/teal style matching screenshot)
         Container(
           padding: EdgeInsets.symmetric(
             horizontal: widget.compact ? 6 : 8,
@@ -211,7 +212,6 @@ class _ComicAvatarCardState extends State<_ComicAvatarCard>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            // Framed Comic Portrait
             Stack(
               clipBehavior: Clip.none,
               children: [
@@ -326,7 +326,6 @@ class _ComicAvatarCardState extends State<_ComicAvatarCard>
               ],
             ),
             const SizedBox(width: 4),
-            // Crisp Card Count Box
             Container(
               padding: EdgeInsets.symmetric(
                 horizontal: widget.compact ? 5 : 6,
@@ -356,45 +355,40 @@ class _ComicAvatarCardState extends State<_ComicAvatarCard>
 
     if (!widget.isActive) return badge;
 
-    return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, child) {
-        final glow = FxPrefs.reduced.value ? 0.6 : 0.45 + _pulse.value * 0.45;
-        return Stack(
-          alignment: Alignment.center,
-          clipBehavior: Clip.none,
-          children: [
-            // Golden comic starburst aura behind active player
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Transform.scale(
-                  scale: 1.45 + (FxPrefs.reduced.value ? 0 : _pulse.value * 0.14),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          const Color(0xFFFFF2A6).withValues(alpha: glow),
-                          const Color(0xFFFF8800).withValues(alpha: glow * 0.55),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.48, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            child!,
-          ],
-        );
-      },
-      child: badge,
+    const staticStarburst = RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              Color(0xCCFFF2A6),
+              Color(0x77FF8800),
+              Colors.transparent,
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+      ),
+    );
+
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: FxPrefs.reduced.value
+                ? Transform.scale(scale: 1.45, child: staticStarburst)
+                : ScaleTransition(scale: _scale, child: staticStarburst),
+          ),
+        ),
+        badge,
+      ],
     );
   }
 }
 
-/// Fanned UNO card backs sitting in front of each opponent around the table.
+/// Lightweight RepaintBoundary fan of UNO card backs in front of each opponent.
 class _UnoCardBackFan extends StatelessWidget {
   const _UnoCardBackFan({required this.count, required this.compact});
   final int count;
@@ -407,26 +401,28 @@ class _UnoCardBackFan extends StatelessWidget {
     final step = compact ? 8.5 : 11.5;
     final ch = cw / AppTheme.cardAspect;
 
-    return SizedBox(
-      width: (shown - 1) * step + cw + 8,
-      height: ch + 6,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          for (var i = 0; i < shown; i++)
-            Positioned(
-              left: i * step + 4,
-              child: Transform.rotate(
-                angle: (i - (shown - 1) / 2) * 0.08,
-                alignment: Alignment.bottomCenter,
-                child: GameCard(
-                  width: cw,
-                  faceUp: false,
-                  data: const CardData.number(SuitColor.red, 1),
+    return RepaintBoundary(
+      child: SizedBox(
+        width: (shown - 1) * step + cw + 8,
+        height: ch + 6,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            for (var i = 0; i < shown; i++)
+              Positioned(
+                left: i * step + 4,
+                child: Transform.rotate(
+                  angle: (i - (shown - 1) / 2) * 0.08,
+                  alignment: Alignment.bottomCenter,
+                  child: SizedBox(
+                    width: cw,
+                    height: ch,
+                    child: const CustomPaint(painter: CardBackPainter()),
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -452,49 +448,43 @@ class StackedDrawDeck extends StatelessWidget {
     final h = width / AppTheme.cardAspect;
     return GestureDetector(
       onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // 3D stacked paper depth slab beneath the top card
-          Transform.translate(
-            offset: const Offset(4, 7),
-            child: Container(
-              width: width,
-              height: h,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD6D3C9),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.black, width: 1.5),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black54,
-                    blurRadius: 8,
-                    offset: Offset(4, 6),
-                  ),
-                ],
+      child: RepaintBoundary(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Transform.translate(
+              offset: const Offset(4, 7),
+              child: Container(
+                width: width,
+                height: h,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD6D3C9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.black, width: 1.5),
+                ),
               ),
             ),
-          ),
-          Transform.translate(
-            offset: const Offset(2, 3.5),
-            child: Container(
-              width: width,
-              height: h,
-              decoration: BoxDecoration(
-                color: const Color(0xFFECEAE2),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.black54, width: 1.0),
+            Transform.translate(
+              offset: const Offset(2, 3.5),
+              child: Container(
+                width: width,
+                height: h,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECEAE2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.black54, width: 1.0),
+                ),
               ),
             ),
-          ),
-          GameCard(
-            width: width,
-            faceUp: false,
-            glowColor: canDraw ? const Color(0xFFFFD646) : null,
-            badgeText: badgeText,
-            data: const CardData.number(SuitColor.blue, 1),
-          ),
-        ],
+            GameCard(
+              width: width,
+              faceUp: false,
+              glowColor: canDraw ? const Color(0xFFFFD646) : null,
+              badgeText: badgeText,
+              data: const CardData.number(SuitColor.blue, 1),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -522,7 +512,7 @@ class DirectionChevrons extends StatelessWidget {
   }
 }
 
-/// Bold curved comic-style directional arrows orbiting the center discard pile.
+/// GPU-composited orbiting directional comic arrows (paints ONCE, rotates on GPU).
 class TableDirectionRing extends StatefulWidget {
   const TableDirectionRing({
     super.key,
@@ -576,76 +566,87 @@ class _TableDirectionRingState extends State<TableDirectionRing>
 
   @override
   Widget build(BuildContext context) {
+    final diameter = widget.width;
+    final squash = (widget.height / widget.width).clamp(0.45, 1.0);
+    final staticArrows = RepaintBoundary(
+      child: CustomPaint(
+        size: Size.square(diameter),
+        painter: _ComicArrowsPainter(direction: widget.direction),
+      ),
+    );
+
     return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _spin,
-          builder: (context, _) {
-            final phase = FxPrefs.reduced.value ? 0.0 : _spin.value;
-            return CustomPaint(
-              size: Size(widget.width, widget.height),
-              painter: _ComicArrowsPainter(
-                phase: widget.direction >= 0 ? phase : -phase,
-                direction: widget.direction,
+      child: Transform.scale(
+        scaleY: squash,
+        child: FxPrefs.reduced.value
+            ? staticArrows
+            : RotationTransition(
+                turns: widget.direction >= 0
+                    ? _spin
+                    : Tween(begin: 1.0, end: 0.0).animate(_spin),
+                child: staticArrows,
               ),
-            );
-          },
-        ),
       ),
     );
   }
 }
 
 class _ComicArrowsPainter extends CustomPainter {
-  _ComicArrowsPainter({
-    required this.phase,
-    required this.direction,
-  });
+  _ComicArrowsPainter({required this.direction});
 
-  final double phase;
   final int direction;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rx = size.width * 0.48;
-    final ry = size.height * 0.46;
+    final r = size.width * 0.42;
     final cx = size.width / 2;
     final cy = size.height / 2;
 
-    // Two large bold orange-amber curved comic arrows orbiting the discard pile
+    final shadowPaint = Paint()..color = Colors.black.withValues(alpha: 0.42);
+    final fillPaint = Paint()..color = const Color(0xFFFFA526);
+    final strokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.black;
+
     for (var i = 0; i < 2; i++) {
-      final baseTheta = (phase * math.pi * 2) + i * math.pi;
+      final baseTheta = i * math.pi;
       const sweep = math.pi * 0.68;
 
-      // Build thick tapered ribbon arc
       final outerPts = <Offset>[];
       final innerPts = <Offset>[];
-      const steps = 16;
+      const steps = 14;
       for (var s = 0; s <= steps; s++) {
         final u = s / steps;
         final theta = baseTheta + u * sweep * direction;
         final halfThick = 2.0 + u * 6.5;
-        final ox = cx + (rx + halfThick) * math.cos(theta);
-        final oy = cy + (ry + halfThick * 0.8) * math.sin(theta);
-        final ix = cx + (rx - halfThick) * math.cos(theta);
-        final iy = cy + (ry - halfThick * 0.8) * math.sin(theta);
-        outerPts.add(Offset(ox, oy));
-        innerPts.add(Offset(ix, iy));
+        outerPts.add(
+          Offset(
+            cx + (r + halfThick) * math.cos(theta),
+            cy + (r + halfThick) * math.sin(theta),
+          ),
+        );
+        innerPts.add(
+          Offset(
+            cx + (r - halfThick) * math.cos(theta),
+            cy + (r - halfThick) * math.sin(theta),
+          ),
+        );
       }
 
-      // Arrowhead at the leading tip (u == 1.0)
       final tipTheta = baseTheta + sweep * direction;
       final tipPt = Offset(
-        cx + rx * math.cos(tipTheta + 0.17 * direction),
-        cy + ry * math.sin(tipTheta + 0.17 * direction),
+        cx + r * math.cos(tipTheta + 0.17 * direction),
+        cy + r * math.sin(tipTheta + 0.17 * direction),
       );
       final wingOut = Offset(
-        cx + (rx + 18) * math.cos(tipTheta - 0.03 * direction),
-        cy + (ry + 15) * math.sin(tipTheta - 0.03 * direction),
+        cx + (r + 18) * math.cos(tipTheta - 0.03 * direction),
+        cy + (r + 18) * math.sin(tipTheta - 0.03 * direction),
       );
       final wingIn = Offset(
-        cx + (rx - 18) * math.cos(tipTheta - 0.03 * direction),
-        cy + (ry - 15) * math.sin(tipTheta - 0.03 * direction),
+        cx + (r - 18) * math.cos(tipTheta - 0.03 * direction),
+        cy + (r - 18) * math.sin(tipTheta - 0.03 * direction),
       );
 
       final path = Path()..moveTo(outerPts.first.dx, outerPts.first.dy);
@@ -661,36 +662,13 @@ class _ComicArrowsPainter extends CustomPainter {
       }
       path.close();
 
-      // Drop shadow
-      canvas.drawPath(
-        path.shift(const Offset(0, 4)),
-        Paint()..color = Colors.black.withValues(alpha: 0.45),
-      );
-
-      // Vibrant orange-gold fill
-      canvas.drawPath(
-        path,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFFFCF40), Color(0xFFFF7A18)],
-          ).createShader(Offset.zero & size),
-      );
-
-      // Bold black comic outline
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..strokeJoin = StrokeJoin.round
-          ..color = Colors.black,
-      );
+      canvas.drawPath(path.shift(const Offset(0, 4)), shadowPaint);
+      canvas.drawPath(path, fillPaint);
+      canvas.drawPath(path, strokePaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _ComicArrowsPainter old) =>
-      old.phase != phase || old.direction != direction;
+      old.direction != direction;
 }

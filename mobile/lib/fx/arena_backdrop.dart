@@ -27,7 +27,7 @@ class ArenaBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final targetWash = colorWash ?? AppTheme.gold;
     return TweenAnimationBuilder<Color?>(
-      duration: FxPrefs.reduced.value ? Duration.zero : AppTheme.durSlow,
+      duration: FxPrefs.reduced.value ? Duration.zero : AppTheme.durNormal,
       tween: ColorTween(begin: targetWash, end: targetWash),
       builder: (context, wash, _) {
         final effectiveWash = wash ?? targetWash;

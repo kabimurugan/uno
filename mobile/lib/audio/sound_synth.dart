@@ -133,8 +133,12 @@ abstract final class SoundSynth {
     return sum * 0.45;
   });
 
+  static Uint8List? _cachedBgm;
+
   /// Seamless 8-second chill electronic arena loop (integer cycles -> zero click at wrap).
-  static Uint8List bgmLoop() {
+  static Uint8List bgmLoop() => _cachedBgm ??= _buildBgmLoop();
+
+  static Uint8List _buildBgmLoop() {
     const dur = 8.0;
     // Snap frequencies to integer cycles over 8s so phase wraps cleanly.
     double q(double hz) => (hz * dur).round() / dur;

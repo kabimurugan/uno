@@ -31,6 +31,7 @@ class _GameScreenState extends State<GameScreen> {
   GameSession? _session;
   String? _selectedCardId;
   String? _submittingCardId;
+  String? _optimisticHiddenCardId;
   SuitColor? _pendingWildColor;
   bool _showColorPicker = false;
   SpecialFxKind _fx = SpecialFxKind.none;
@@ -46,14 +47,14 @@ class _GameScreenState extends State<GameScreen> {
   int? _dealtHandLimit;
   final List<Timer> _dealTimers = [];
 
-  // Swipe / drag-to-table gesture state
+  // Swipe / drag-to-table gesture state (ValueNotifier avoids full-screen rebuilds on move!)
   final GlobalKey _stackKey = GlobalKey();
   final GlobalKey _discardKey = GlobalKey();
+  final ValueNotifier<({Offset pos, double tilt})?> _dragPointer =
+      ValueNotifier(null);
   String? _draggingCardId;
   CardData? _draggingCardData;
   Offset? _dragStartGlobal;
-  Offset? _dragCurrentGlobal;
-  double _dragTilt = 0;
 
   int _lastVersion = 0;
   int _shake = 0;
@@ -89,6 +90,7 @@ class _GameScreenState extends State<GameScreen> {
     _cancelDealTimers();
     _autoPassTimer?.cancel();
     _tipTimer?.cancel();
+    _dragPointer.dispose();
     _session?.removeListener(_onSession);
     super.dispose();
   }
@@ -137,13 +139,13 @@ class _GameScreenState extends State<GameScreen> {
     VoltAudio.shuffle();
 
     _dealTimers.add(
-      Timer(const Duration(milliseconds: 480), () {
+      Timer(const Duration(milliseconds: 300), () {
         if (!mounted) return;
         setState(() => _isShuffling = false);
 
         var step = 0;
         for (var round = 0; round < handCount; round++) {
-          final myDelay = step * 55;
+          final myDelay = step * 32;
           _dealTimers.add(
             Timer(Duration(milliseconds: myDelay), () {
               if (!mounted) return;
@@ -152,9 +154,9 @@ class _GameScreenState extends State<GameScreen> {
                 from: _deckAlign,
                 to: const Alignment(0, 0.92),
                 faceUp: false,
-                duration: const Duration(milliseconds: 220),
+                duration: const Duration(milliseconds: 165),
               );
-              VoltAudio.deal();
+              if (round.isEven) VoltAudio.deal();
               setState(() {
                 _dealtHandLimit = math.min(round + 1, handCount);
               });
@@ -163,7 +165,7 @@ class _GameScreenState extends State<GameScreen> {
           step++;
 
           for (var i = 0; i < opponents.length; i++) {
-            final oppDelay = step * 55;
+            final oppDelay = step * 32;
             final targetSeat = seatPos[i];
             _dealTimers.add(
               Timer(Duration(milliseconds: oppDelay), () {
@@ -173,7 +175,7 @@ class _GameScreenState extends State<GameScreen> {
                   from: _deckAlign,
                   to: targetSeat,
                   faceUp: false,
-                  duration: const Duration(milliseconds: 220),
+                  duration: const Duration(milliseconds: 165),
                 );
               }),
             );
@@ -181,7 +183,7 @@ class _GameScreenState extends State<GameScreen> {
           }
         }
 
-        final finishMs = step * 55 + 240;
+        final finishMs = step * 32 + 170;
         _dealTimers.add(
           Timer(Duration(milliseconds: finishMs), () {
             if (!mounted) return;
@@ -223,10 +225,10 @@ class _GameScreenState extends State<GameScreen> {
     required Alignment to,
     bool faceUp = true,
     Duration delay = Duration.zero,
-    Duration duration = const Duration(milliseconds: 340),
+    Duration duration = const Duration(milliseconds: 220),
   }) {
     if (FxPrefs.reduced.value) return;
-    if (_flights.length >= 16) _flights.removeAt(0);
+    if (_flights.length >= 14) _flights.removeAt(0);
     setState(() {
       _flights.add(
         CardFlightSpec(
@@ -261,6 +263,7 @@ class _GameScreenState extends State<GameScreen> {
     }
     final state = session?.gameState;
     if (state != null) {
+      _optimisticHiddenCardId = null;
       final version = state['version'] as int? ?? 0;
       if (_lastVersion == 0) {
         _bootstrapInitialState(state);
@@ -274,9 +277,6 @@ class _GameScreenState extends State<GameScreen> {
     setState(() {});
   }
 
-  /// Removes the need for a Pass button:
-  /// - If you drew a card that CANNOT be played, automatically pass turn after card lands.
-  /// - If you drew a playable card, highlight it to drag-play (or tap Deck to keep & pass).
   void _scheduleAutoPassIfUnplayable(Map<String, dynamic> state) {
     _autoPassTimer?.cancel();
     final session = _session;
@@ -287,7 +287,7 @@ class _GameScreenState extends State<GameScreen> {
     final playable = (state['playableCardIds'] as List?) ?? const [];
 
     if (isMyTurn && canPass && playable.isEmpty && state['pending'] == null) {
-      final waitMs = FxPrefs.reduced.value ? 120 : 540;
+      final waitMs = FxPrefs.reduced.value ? 100 : 300;
       _autoPassTimer = Timer(Duration(milliseconds: waitMs), () {
         if (!mounted) return;
         final latest = _session?.gameState;
@@ -385,7 +385,8 @@ class _GameScreenState extends State<GameScreen> {
           from: _deckAlign,
           to: const Alignment(0, 0.92),
           faceUp: false,
-          delay: Duration(milliseconds: k * 85),
+          delay: Duration(milliseconds: k * 60),
+          duration: const Duration(milliseconds: 200),
         );
       }
       VoltAudio.deal();
@@ -406,8 +407,8 @@ class _GameScreenState extends State<GameScreen> {
             from: _deckAlign,
             to: seatPos[i],
             faceUp: false,
-            delay: Duration(milliseconds: k * 85),
-            duration: const Duration(milliseconds: 280),
+            delay: Duration(milliseconds: k * 60),
+            duration: const Duration(milliseconds: 200),
           );
         }
       }
@@ -454,6 +455,7 @@ class _GameScreenState extends State<GameScreen> {
       setState(() {
         _selectedCardId = null;
         _submittingCardId = null;
+        _optimisticHiddenCardId = null;
         _showColorPicker = false;
         _pendingWildColor = null;
       });
@@ -462,6 +464,7 @@ class _GameScreenState extends State<GameScreen> {
       if (!mounted) return;
       setState(() {
         _submittingCardId = null;
+        _optimisticHiddenCardId = null;
         _shake++;
       });
       _showTip(e.message);
@@ -497,13 +500,16 @@ class _GameScreenState extends State<GameScreen> {
       return;
     }
 
+    // Optimistic hide + instant flight so card leaves hand on the very first frame
     _submittingCardId = id;
+    _optimisticHiddenCardId = id;
     final cardData = cardFromServer(raw);
     if (cardData != null) {
       _spawnFlight(
         data: cardData,
         from: fromAlign ?? const Alignment(0, 0.85),
         to: _discardAlign,
+        duration: const Duration(milliseconds: 190),
       );
     }
 
@@ -523,26 +529,26 @@ class _GameScreenState extends State<GameScreen> {
     });
   }
 
-  // Gesture-driven drag-to-table handlers
+  // Zero-rebuild drag tracking via ValueNotifier
   void _onDragStart(String id, CardData data, Offset globalPos) {
     if (_submittingCardId != null) return;
     VoltAudio.slide();
+    _dragStartGlobal = globalPos;
+    _dragPointer.value = (pos: globalPos, tilt: 0);
     setState(() {
       _draggingCardId = id;
       _draggingCardData = data;
-      _dragStartGlobal = globalPos;
-      _dragCurrentGlobal = globalPos;
-      _dragTilt = 0;
       _selectedCardId = id;
     });
   }
 
   void _onDragUpdate(Offset globalPos, Offset delta) {
     if (_draggingCardId == null) return;
-    setState(() {
-      _dragCurrentGlobal = globalPos;
-      _dragTilt = (delta.dx * 0.025).clamp(-0.28, 0.28);
-    });
+    // Update ValueNotifier only — zero GameScreen setState rebuilds!
+    _dragPointer.value = (
+      pos: globalPos,
+      tilt: (delta.dx * 0.022).clamp(-0.26, 0.26),
+    );
   }
 
   void _onDragEnd(
@@ -554,7 +560,9 @@ class _GameScreenState extends State<GameScreen> {
   ) {
     final id = _draggingCardId;
     final start = _dragStartGlobal;
-    final end = _dragCurrentGlobal;
+    final end = _dragPointer.value?.pos;
+    _dragPointer.value = null;
+
     if (id == null || start == null || end == null) {
       setState(() {
         _draggingCardId = null;
@@ -572,8 +580,6 @@ class _GameScreenState extends State<GameScreen> {
       _draggingCardId = null;
       _draggingCardData = null;
       _dragStartGlobal = null;
-      _dragCurrentGlobal = null;
-      _dragTilt = 0;
     });
 
     if (!swipedToPlay) return;
@@ -629,7 +635,10 @@ class _GameScreenState extends State<GameScreen> {
     final state = session.gameState;
 
     if (state == null) {
-      return const ScreenShell(arcadeTable: true, child: Center(child: _CardLoader()));
+      return const ScreenShell(
+        arcadeTable: true,
+        child: Center(child: _CardLoader()),
+      );
     }
 
     final handRaw = (state['hand'] as List?) ?? const [];
@@ -698,14 +707,6 @@ class _GameScreenState extends State<GameScreen> {
     final dragIsPlayable =
         isDragging && isMyTurn && playable.contains(_draggingCardId);
 
-    Offset? floatingDragLocal;
-    if (isDragging && _dragCurrentGlobal != null) {
-      final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null && box.hasSize) {
-        floatingDragLocal = box.globalToLocal(_dragCurrentGlobal!);
-      }
-    }
-
     return ScreenShell(
       arcadeTable: true,
       colorWash: wash,
@@ -717,14 +718,13 @@ class _GameScreenState extends State<GameScreen> {
         key: _stackKey,
         clipBehavior: Clip.none,
         children: [
-          // Minimalist Top Corner Chrome (UNO crest + Turn/Suit pill on left, Rules/Pause on right)
+          // Top Corner Chrome
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             child: Row(
               children: [
-                // Compact UNO badge
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -734,9 +734,6 @@ class _GameScreenState extends State<GameScreen> {
                     color: const Color(0xFFE32227),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.white, width: 1.5),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black54, offset: Offset(1, 2)),
-                    ],
                   ),
                   child: const Text(
                     'UNO',
@@ -749,7 +746,6 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                // Turn pill
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -775,7 +771,6 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                // Active suit swatch
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -843,7 +838,6 @@ class _GameScreenState extends State<GameScreen> {
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    // Opponents arranged around Left / Top / Right edges with fanned backs
                     for (var i = 0; i < opponents.length; i++)
                       Align(
                         alignment: seats[i],
@@ -882,7 +876,7 @@ class _GameScreenState extends State<GameScreen> {
                         ),
                       ),
 
-                    // Thick 3D Draw Deck placed on upper-left of the table
+                    // Upper-left 3D Draw Deck
                     Align(
                       alignment: _deckAlign,
                       child: _isShuffling
@@ -908,7 +902,7 @@ class _GameScreenState extends State<GameScreen> {
                             ),
                     ),
 
-                    // Huge Curved Comic Direction Arrows around center Discard Pile
+                    // GPU-composited curved comic arrows around Discard Pile
                     Align(
                       alignment: _discardAlign,
                       child: TableDirectionRing(
@@ -919,7 +913,7 @@ class _GameScreenState extends State<GameScreen> {
                       ),
                     ),
 
-                    // Messy Fanned Center Discard Pile (Drop target for drag-to-play)
+                    // Center Discard Pile
                     Align(
                       alignment: _discardAlign,
                       child: Container(
@@ -968,10 +962,10 @@ class _GameScreenState extends State<GameScreen> {
                               AnimatedSwitcher(
                                 duration: FxPrefs.reduced.value
                                     ? Duration.zero
-                                    : AppTheme.durNormal,
+                                    : const Duration(milliseconds: 150),
                                 transitionBuilder: (child, anim) {
                                   return ScaleTransition(
-                                    scale: Tween(begin: 1.24, end: 1.0)
+                                    scale: Tween(begin: 1.2, end: 1.0)
                                         .animate(anim),
                                     child: FadeTransition(
                                       opacity: anim,
@@ -984,10 +978,7 @@ class _GameScreenState extends State<GameScreen> {
                                     _lastTopDiscardId ?? top.hashCode,
                                   ),
                                   angle: -0.09,
-                                  child: GameCard(
-                                    width: pileW,
-                                    data: top,
-                                  ),
+                                  child: GameCard(width: pileW, data: top),
                                 ),
                               )
                             else
@@ -1000,7 +991,6 @@ class _GameScreenState extends State<GameScreen> {
                       ),
                     ),
 
-                    // Non-blocking flying cards
                     for (final f in _flights)
                       FlyingCardWidget(
                         key: ValueKey(f.id),
@@ -1014,7 +1004,7 @@ class _GameScreenState extends State<GameScreen> {
                         },
                       ),
 
-                    // Bottom-Left: Your Comic Avatar Portrait with Active Turn Starburst
+                    // Bottom-Left: Self Portrait
                     Align(
                       alignment: const Alignment(-0.96, 0.94),
                       child: PlayerSeat(
@@ -1029,63 +1019,66 @@ class _GameScreenState extends State<GameScreen> {
                       ),
                     ),
 
-                    // Bottom-Center: Gesture-Only Fanned Card Hand (NO Play/Pass buttons!)
+                    // Bottom-Center: Gesture-Only Fanned Card Hand (RepaintBoundary isolated)
                     Align(
                       alignment: const Alignment(0, 1.02),
                       child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: narrow ? 90 : 126,
                         ),
-                        child: CardShake(
-                          trigger: _shake,
-                          child: FanHand(
-                            cards: handCards,
-                            selectedId: _selectedCardId,
-                            playableIds: playable,
-                            drawnCardId: drawnCardId,
-                            maxVisibleCount: _dealtHandLimit,
-                            draggingCardId: _draggingCardId,
-                            highlightPlayable: isMyTurn,
-                            onCardDragStart: _onDragStart,
-                            onCardDragUpdate: _onDragUpdate,
-                            onCardDragEnd: (vel) => _onDragEnd(
-                              vel,
-                              playable,
-                              isMyTurn,
-                              canPass,
-                              currentColor,
+                        child: RepaintBoundary(
+                          child: CardShake(
+                            trigger: _shake,
+                            child: FanHand(
+                              cards: handCards,
+                              selectedId: _selectedCardId,
+                              playableIds: playable,
+                              drawnCardId: drawnCardId,
+                              maxVisibleCount: _dealtHandLimit,
+                              draggingCardId: _draggingCardId,
+                              hiddenCardId: _optimisticHiddenCardId,
+                              highlightPlayable: isMyTurn,
+                              onCardDragStart: _onDragStart,
+                              onCardDragUpdate: _onDragUpdate,
+                              onCardDragEnd: (vel) => _onDragEnd(
+                                vel,
+                                playable,
+                                isMyTurn,
+                                canPass,
+                                currentColor,
+                              ),
+                              onInvalidTap: (_) {
+                                VoltAudio.invalid();
+                                setState(() => _shake++);
+                                _showTip(
+                                  canPass
+                                      ? 'Only your drawn card (NEW) can be played'
+                                      : 'Match ${AppTheme.suitLabel(currentColor)} or the top symbol',
+                                );
+                              },
+                              onSelect: (id) {
+                                VoltAudio.tap();
+                                if (_selectedCardId == id &&
+                                    playable.contains(id) &&
+                                    !session.actionPending &&
+                                    _submittingCardId == null) {
+                                  _playCardById(id);
+                                  return;
+                                }
+                                setState(() {
+                                  _selectedCardId =
+                                      _selectedCardId == id ? null : id;
+                                  _pendingWildColor = null;
+                                  _showColorPicker = false;
+                                });
+                              },
                             ),
-                            onInvalidTap: (_) {
-                              VoltAudio.invalid();
-                              setState(() => _shake++);
-                              _showTip(
-                                canPass
-                                    ? 'Only your drawn card (NEW) can be played'
-                                    : 'Match ${AppTheme.suitLabel(currentColor)} or the top symbol',
-                              );
-                            },
-                            onSelect: (id) {
-                              VoltAudio.tap();
-                              if (_selectedCardId == id &&
-                                  playable.contains(id) &&
-                                  !session.actionPending &&
-                                  _submittingCardId == null) {
-                                _playCardById(id);
-                                return;
-                              }
-                              setState(() {
-                                _selectedCardId =
-                                    _selectedCardId == id ? null : id;
-                                _pendingWildColor = null;
-                                _showColorPicker = false;
-                              });
-                            },
                           ),
                         ),
                       ),
                     ),
 
-                    // Bottom-Right: UNO! & Catch! shout buttons only
+                    // Bottom-Right: UNO! & Catch!
                     Align(
                       alignment: const Alignment(0.96, 0.90),
                       child: Column(
@@ -1149,7 +1142,6 @@ class _GameScreenState extends State<GameScreen> {
                       ),
                     ),
 
-                    // Inline status/invalid-move toast
                     if (_inlineTip != null)
                       Align(
                         alignment: const Alignment(0, 0.44),
@@ -1179,7 +1171,6 @@ class _GameScreenState extends State<GameScreen> {
                         ),
                       ),
 
-                    // Wild Color Picker
                     if (_showColorPicker)
                       Align(
                         alignment: Alignment.center,
@@ -1271,29 +1262,38 @@ class _GameScreenState extends State<GameScreen> {
             ),
           ),
 
-          // Floating card following finger during drag-to-table gesture
-          if (isDragging &&
-              _draggingCardData != null &&
-              floatingDragLocal != null)
-            Positioned(
-              left: floatingDragLocal.dx - 32,
-              top: floatingDragLocal.dy - 54,
-              child: IgnorePointer(
-                child: Transform.rotate(
-                  angle: _dragTilt,
-                  child: Transform.scale(
-                    scale: 1.14,
-                    child: GameCard(
-                      width: 64,
-                      glowColor: dragIsPlayable
-                          ? const Color(0xFFFFD646)
-                          : AppTheme.danger,
-                      data: _draggingCardData!,
+          // Isolated ValueListenableBuilder for zero-rebuild finger tracking
+          ValueListenableBuilder<({Offset pos, double tilt})?>(
+            valueListenable: _dragPointer,
+            builder: (context, drag, _) {
+              if (drag == null || _draggingCardData == null) {
+                return const SizedBox.shrink();
+              }
+              final box =
+                  _stackKey.currentContext?.findRenderObject() as RenderBox?;
+              if (box == null || !box.hasSize) return const SizedBox.shrink();
+              final local = box.globalToLocal(drag.pos);
+              return Positioned(
+                left: local.dx - 32,
+                top: local.dy - 54,
+                child: IgnorePointer(
+                  child: Transform.rotate(
+                    angle: drag.tilt,
+                    child: Transform.scale(
+                      scale: 1.14,
+                      child: GameCard(
+                        width: 64,
+                        glowColor: dragIsPlayable
+                            ? const Color(0xFFFFD646)
+                            : AppTheme.danger,
+                        data: _draggingCardData!,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
+          ),
 
           if (_fx != SpecialFxKind.none)
             SpecialFxOverlay(
