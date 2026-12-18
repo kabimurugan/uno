@@ -6,8 +6,9 @@ import '../audio/volt_audio.dart';
 import '../fx/arena_backdrop.dart';
 import '../theme/app_theme.dart';
 
-enum NeonButtonStyle { primary, secondary, ghost, danger }
+enum NeonButtonStyle { primary, secondary, ghost, danger, gold }
 
+/// Tactile 2D sculpted game button with top highlight, bottom bevel lip, and press feedback.
 class NeonButton extends StatelessWidget {
   const NeonButton({
     super.key,
@@ -17,6 +18,7 @@ class NeonButton extends StatelessWidget {
     this.icon,
     this.expand = false,
     this.enabled = true,
+    this.compact = false,
   });
 
   final String label;
@@ -25,66 +27,94 @@ class NeonButton extends StatelessWidget {
   final IconData? icon;
   final bool expand;
   final bool enabled;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final isEnabled = enabled && onPressed != null;
-    final (bg, fg, border, glow) = switch (style) {
-      NeonButtonStyle.primary => (
-        AppTheme.electric,
-        AppTheme.navyDeep,
-        Colors.transparent,
-        AppTheme.electric,
+    final (topCol, botCol, lipCol, fg, rim) = switch (style) {
+      NeonButtonStyle.primary || NeonButtonStyle.gold => (
+        const Color(0xFFF9DC82),
+        const Color(0xFFD69A24),
+        const Color(0xFF8C5D08),
+        const Color(0xFF1A1204),
+        const Color(0xFFFFEEB8),
       ),
       NeonButtonStyle.secondary => (
-        AppTheme.violet.withValues(alpha: 0.22),
+        const Color(0xFF3969E0),
+        const Color(0xFF2146A6),
+        const Color(0xFF132966),
         AppTheme.text,
-        AppTheme.violet,
-        AppTheme.violet,
+        const Color(0xFF7FA3FF),
       ),
       NeonButtonStyle.ghost => (
-        Colors.transparent,
+        const Color(0xFF252E42),
+        const Color(0xFF1A2030),
+        const Color(0xFF0E121C),
         AppTheme.text,
-        AppTheme.outline,
-        Colors.transparent,
+        AppTheme.bevelTop,
       ),
       NeonButtonStyle.danger => (
-        AppTheme.danger.withValues(alpha: 0.18),
         AppTheme.danger,
-        AppTheme.danger,
-        AppTheme.danger,
+        AppTheme.dangerDark,
+        const Color(0xFF5D0F19),
+        Colors.white,
+        const Color(0xFFFF8896),
       ),
     };
 
     final child = AnimatedOpacity(
       duration: AppTheme.durFast,
-      opacity: isEnabled ? 1 : 0.45,
+      opacity: isEnabled ? 1 : 0.42,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTheme.spaceMd + 4,
-          vertical: AppTheme.spaceSm + 4,
+        constraints: BoxConstraints(
+          minHeight: compact ? 38 : 44,
+          minWidth: 44,
+        ),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? AppTheme.spaceMd : AppTheme.spaceMd + 6,
+          vertical: compact ? AppTheme.spaceXs + 3 : AppTheme.spaceSm + 4,
         ),
         decoration: BoxDecoration(
-          color: bg,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [topCol, botCol],
+          ),
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          border: Border.all(color: border, width: 1.2),
-          boxShadow: style == NeonButtonStyle.primary && isEnabled
-              ? AppTheme.neonGlow(glow, blur: 14)
-              : null,
+          border: Border.all(color: rim.withValues(alpha: 0.7), width: 1.0),
+          boxShadow: [
+            BoxShadow(
+              color: lipCol,
+              offset: const Offset(0, 3),
+              blurRadius: 0,
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.42),
+              offset: const Offset(0, 6),
+              blurRadius: 10,
+            ),
+          ],
         ),
         child: Row(
           mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 18, color: fg),
-              const SizedBox(width: AppTheme.spaceSm),
+              Icon(icon, size: compact ? 16 : 18, color: fg),
+              SizedBox(width: compact ? 6 : AppTheme.spaceSm),
             ],
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(color: fg),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: fg,
+                  fontSize: compact ? 12 : 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
             ),
           ],
         ),
@@ -99,7 +129,10 @@ class NeonButton extends StatelessWidget {
               onPressed?.call();
             }
           : null,
-      child: expand ? SizedBox(width: double.infinity, child: child) : child,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 3),
+        child: expand ? SizedBox(width: double.infinity, child: child) : child,
+      ),
     );
   }
 }
@@ -116,6 +149,10 @@ class NeonField extends StatelessWidget {
     this.keyboardType,
     this.onChanged,
     this.inputFormatters,
+    this.prefixIcon,
+    this.suffix,
+    this.textAlign = TextAlign.start,
+    this.style,
   });
 
   final TextEditingController controller;
@@ -127,6 +164,10 @@ class NeonField extends StatelessWidget {
   final TextInputType? keyboardType;
   final ValueChanged<String>? onChanged;
   final List<TextInputFormatter>? inputFormatters;
+  final IconData? prefixIcon;
+  final Widget? suffix;
+  final TextAlign textAlign;
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -134,7 +175,13 @@ class NeonField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label != null) ...[
-          Text(label!, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            label!,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppTheme.textDim,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: AppTheme.spaceXs),
         ],
         TextField(
@@ -144,15 +191,77 @@ class NeonField extends StatelessWidget {
           keyboardType: keyboardType,
           onChanged: onChanged,
           inputFormatters: inputFormatters,
-          style: Theme.of(context).textTheme.titleMedium,
-          cursorColor: AppTheme.electric,
+          textAlign: textAlign,
+          style: style ?? Theme.of(context).textTheme.titleMedium,
+          cursorColor: AppTheme.gold,
           decoration: InputDecoration(
             hintText: hint,
             errorText: errorText,
             counterText: '',
+            prefixIcon: prefixIcon != null
+                ? Icon(prefixIcon, size: 18, color: AppTheme.textDim)
+                : null,
+            suffixIcon: suffix,
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Sculpted metallic gamer avatar emblem.
+class AvatarBadge extends StatelessWidget {
+  const AvatarBadge({
+    super.key,
+    required this.avatarIndex,
+    this.radius = 16,
+    this.active = false,
+    this.fallbackLetter,
+  });
+
+  final int avatarIndex;
+  final double radius;
+  final bool active;
+  final String? fallbackLetter;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, icon) =
+        AppTheme.avatars[avatarIndex.abs() % AppTheme.avatars.length];
+    return Container(
+      width: radius * 2,
+      height: radius * 2,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [color, Color.lerp(color, Colors.black, 0.45)!],
+        ),
+        border: Border.all(
+          color: active ? AppTheme.electricSoft : Colors.white54,
+          width: active ? 2 : 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Center(
+        child: fallbackLetter != null && fallbackLetter!.isNotEmpty
+            ? Text(
+                fallbackLetter![0].toUpperCase(),
+                style: TextStyle(
+                  fontSize: radius * 0.9,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              )
+            : Icon(icon, size: radius * 1.15, color: Colors.white),
+      ),
     );
   }
 }
@@ -162,50 +271,61 @@ class PlayerBadge extends StatelessWidget {
     super.key,
     required this.name,
     required this.cardCount,
+    this.avatarIndex = 0,
     this.isHost = false,
     this.isActive = false,
     this.isYou = false,
+    this.saidUno = false,
     this.compact = false,
   });
 
   final String name;
   final int cardCount;
+  final int avatarIndex;
   final bool isHost;
   final bool isActive;
   final bool isYou;
+  final bool saidUno;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final borderColor = isActive
+        ? AppTheme.gold
+        : (saidUno && cardCount == 1 ? AppTheme.danger : AppTheme.bevelTop);
     final body = Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 12,
-        vertical: compact ? 6 : 8,
+        horizontal: compact ? 8 : 11,
+        vertical: compact ? 5 : 7,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.navyPanel.withValues(alpha: 0.92),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isActive
+              ? [const Color(0xFF2D364B), const Color(0xFF1B2232)]
+              : [const Color(0xFF202737), const Color(0xFF141925)],
+        ),
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         border: Border.all(
-          color: isActive ? AppTheme.electric : AppTheme.outline,
-          width: isActive ? 1.4 : 1,
+          color: borderColor,
+          width: isActive ? 1.8 : 1.0,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(
-            radius: compact ? 10 : 12,
-            backgroundColor: isYou
-                ? AppTheme.electric
-                : AppTheme.violet.withValues(alpha: 0.5),
-            child: Text(
-              name.isEmpty ? '?' : name[0].toUpperCase(),
-              style: TextStyle(
-                fontSize: compact ? 10 : 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.navyDeep,
-              ),
-            ),
+          AvatarBadge(
+            avatarIndex: avatarIndex,
+            radius: compact ? 11 : 14,
+            active: isActive,
           ),
           SizedBox(width: compact ? 6 : 8),
           Flexible(
@@ -222,24 +342,52 @@ class PlayerBadge extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppTheme.text,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
+                          fontSize: compact ? 11 : 12,
                         ),
                       ),
                     ),
                     if (isHost) ...[
                       const SizedBox(width: 4),
                       const Icon(
-                        Icons.star_rounded,
-                        size: 14,
-                        color: AppTheme.warn,
+                        Icons.workspace_premium_rounded,
+                        size: 13,
+                        color: AppTheme.gold,
+                      ),
+                    ],
+                    if (isYou) ...[
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.gold.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'YOU',
+                          style: TextStyle(
+                            color: AppTheme.electricSoft,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
                       ),
                     ],
                   ],
                 ),
                 Text(
-                  '$cardCount cards',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(fontSize: 10),
+                  cardCount == 1 ? '1 card' : '$cardCount cards',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: compact ? 9.5 : 10.5,
+                    color: cardCount == 1 ? AppTheme.gold : AppTheme.textDim,
+                    fontWeight: cardCount == 1
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -259,18 +407,24 @@ class ScreenShell extends StatelessWidget {
     this.padding,
     this.topTrailing,
     this.colorWash,
+    this.showTable = true,
+    this.arcadeTable = false,
   });
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final Widget? topTrailing;
   final Color? colorWash;
+  final bool showTable;
+  final bool arcadeTable;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: ArenaBackdrop(
         colorWash: colorWash,
+        showTable: showTable,
+        arcadeTable: arcadeTable,
         child: SafeArea(
           child: Stack(
             fit: StackFit.expand,
@@ -305,22 +459,39 @@ class ScreenShell extends StatelessWidget {
   }
 }
 
-/// Glass panel used for pause / lobby chrome.
+/// Sculpted 2D dark-slate panel with top bevel edge and soft studio depth.
 class GlassPanel extends StatelessWidget {
-  const GlassPanel({super.key, required this.child, this.padding});
+  const GlassPanel({
+    super.key,
+    required this.child,
+    this.padding,
+    this.glowColor,
+  });
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
+  final Color? glowColor;
 
   @override
   Widget build(BuildContext context) {
+    final trim = glowColor ?? AppTheme.bevelTop;
     return Container(
       padding: padding ?? const EdgeInsets.all(AppTheme.spaceMd),
       decoration: BoxDecoration(
-        color: AppTheme.glass,
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppTheme.glassBright, AppTheme.glass],
+        ),
         borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        border: Border.all(color: AppTheme.outline),
-        boxShadow: AppTheme.neonGlow(AppTheme.electric, blur: 18),
+        border: Border.all(color: trim.withValues(alpha: 0.72), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: child,
     );

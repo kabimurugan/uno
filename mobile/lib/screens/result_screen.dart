@@ -27,13 +27,8 @@ class _ResultScreenState extends State<ResultScreen>
   )..forward();
   GameSession? _session;
   bool _rematching = false;
+  bool _playedAudio = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    VoltAudio.win();
-  }
 
   @override
   void didChangeDependencies() {
@@ -43,6 +38,17 @@ class _ResultScreenState extends State<ResultScreen>
       _session?.removeListener(_onSession);
       _session = session;
       _session!.addListener(_onSession);
+    }
+    if (!_playedAudio) {
+      _playedAudio = true;
+      final res = session.result;
+      final youWon =
+          res?['type'] != 'abandoned' && res?['winnerId'] == session.playerId;
+      if (youWon) {
+        VoltAudio.win();
+      } else {
+        VoltAudio.lose();
+      }
     }
   }
 
@@ -85,39 +91,50 @@ class _ResultScreenState extends State<ResultScreen>
     final session = SessionScope.of(context);
     final result = session.result;
     final isAbandoned = result?['type'] == 'abandoned';
-    final title = isAbandoned ? 'Match ended' : 'Winner';
+    final youWon = !isAbandoned && result?['winnerId'] == session.playerId;
+    final title = isAbandoned
+        ? 'MATCH ENDED'
+        : (youWon ? 'VICTORY!' : 'MATCH COMPLETE');
     final subtitle = isAbandoned
         ? '${result?['reason'] ?? 'Abandoned'}'
-        : '${result?['winnerName'] ?? 'Unknown'}';
-    final youWon = !isAbandoned && result?['winnerId'] == session.playerId;
+        : '${result?['winnerName'] ?? 'Unknown'} wins!';
     final accent = isAbandoned
         ? AppTheme.danger
-        : (youWon ? AppTheme.gold : AppTheme.violet);
+        : (youWon ? AppTheme.gold : AppTheme.violetSoft);
+
+    final rawPlayers = (session.gameState?['players'] as List?) ?? const [];
+    final standings = [
+      for (final p in rawPlayers) Map<String, dynamic>.from(p as Map),
+    ]..sort(
+      (a, b) => (a['cardCount'] as int? ?? 0).compareTo(
+        b['cardCount'] as int? ?? 0,
+      ),
+    );
 
     return ScreenShell(
       colorWash: accent,
       child: FadeRise(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight,
-                  maxWidth: 520,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (!isAbandoned && FxPrefs.particleBudget > 0)
+              Positioned.fill(
+                child: ParticleBurst(
+                  color: accent,
+                  confetti: youWon,
+                  count: FxPrefs.particleBudget,
+                  duration: const Duration(milliseconds: 1600),
                 ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    if (!isAbandoned && FxPrefs.particleBudget > 0)
-                      SizedBox(
-                        height: 280,
-                        child: ParticleBurst(
-                          color: AppTheme.gold,
-                          count: FxPrefs.particleBudget,
-                        ),
-                      ),
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+              ),
+            Center(
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: GlassPanel(
+                    glowColor: accent,
+                    padding: const EdgeInsets.all(AppTheme.spaceMd),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         AnimatedBuilder(
                           animation: _burst,
@@ -126,57 +143,100 @@ class _ResultScreenState extends State<ResultScreen>
                               _burst.value,
                             );
                             return Transform.scale(
-                              scale: 0.75 + t * 0.25,
+                              scale: 0.72 + t * 0.28,
                               child: Opacity(
-                                opacity: t.clamp(0, 1),
+                                opacity: t.clamp(0.0, 1.0),
                                 child: child,
                               ),
                             );
                           },
                           child: Container(
-                            padding: const EdgeInsets.all(AppTheme.spaceLg),
+                            padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              boxShadow: AppTheme.neonGlow(accent, blur: 32),
                               gradient: RadialGradient(
                                 colors: [
                                   accent,
-                                  AppTheme.electric,
+                                  accent.withValues(alpha: 0.28),
                                   Colors.transparent,
                                 ],
-                                stops: const [0.15, 0.45, 1],
+                                stops: const [0.15, 0.55, 1],
+                              ),
+                              border: Border.all(
+                                color: accent.withValues(alpha: 0.65),
+                                width: 1.5,
                               ),
                             ),
                             child: Icon(
                               isAbandoned
                                   ? Icons.link_off_rounded
-                                  : Icons.emoji_events_rounded,
-                              size: 64,
+                                  : (youWon
+                                        ? Icons.emoji_events_rounded
+                                        : Icons.sports_score_rounded),
+                              size: 46,
                               color: AppTheme.text,
                             ),
                           ),
                         ),
-                        const SizedBox(height: AppTheme.spaceLg),
+                        const SizedBox(height: 10),
                         Text(
                           title,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(letterSpacing: 4),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            letterSpacing: 3.5,
+                            color: accent,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           subtitle,
-                          style: Theme.of(context).textTheme.displayLarge
-                              ?.copyWith(fontSize: 34, letterSpacing: 2),
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(letterSpacing: 1),
                           textAlign: TextAlign.center,
                         ),
-                        if (!isAbandoned)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              youWon ? 'You win' : 'You lose',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(color: accent),
-                            ),
+                        if (standings.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              for (final p in standings)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.navyDeep.withValues(
+                                      alpha: 0.78,
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusPill,
+                                    ),
+                                    border: Border.all(
+                                      color: p['id'] == result?['winnerId']
+                                          ? AppTheme.gold
+                                          : AppTheme.bevelTop,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${p['name'] ?? p['id']} · ${p['cardCount']} left',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          color:
+                                              p['id'] == result?['winnerId']
+                                              ? AppTheme.gold
+                                              : AppTheme.text,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                            ],
                           ),
+                        ],
                         if (_error != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
@@ -186,7 +246,7 @@ class _ResultScreenState extends State<ResultScreen>
                                   ?.copyWith(color: AppTheme.danger),
                             ),
                           ),
-                        const SizedBox(height: AppTheme.spaceXl),
+                        const SizedBox(height: 14),
                         Wrap(
                           spacing: 12,
                           runSpacing: 8,
@@ -194,15 +254,22 @@ class _ResultScreenState extends State<ResultScreen>
                           children: [
                             if (session.canRematch)
                               NeonButton(
-                                label: _rematching ? 'Starting…' : 'Rematch',
+                                label: _rematching
+                                    ? 'Starting…'
+                                    : 'Play Again',
                                 icon: Icons.replay_rounded,
                                 enabled: !_rematching,
                                 onPressed: _rematch,
                               )
-                            else
-                              Text(
-                                'Waiting for host rematch…',
-                                style: Theme.of(context).textTheme.bodySmall,
+                            else if (!isAbandoned)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
+                                child: Text(
+                                  'Waiting for host rematch…',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
                               ),
                             NeonButton(
                               label: 'Home',
@@ -221,11 +288,11 @@ class _ResultScreenState extends State<ResultScreen>
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );

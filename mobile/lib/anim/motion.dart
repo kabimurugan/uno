@@ -105,6 +105,10 @@ class _FadeRiseState extends State<FadeRise>
       _controller.value = 1;
       return;
     }
+    if (widget.delay == Duration.zero) {
+      _controller.forward();
+      return;
+    }
     _timer = Timer(widget.delay, () {
       if (mounted) _controller.forward();
     });

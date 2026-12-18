@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../fx_prefs.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
+import 'how_to_play_sheet.dart';
 
 Future<void> showSettingsSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFF0C1228),
+    backgroundColor: const Color(0xFF151B27),
     isScrollControlled: true,
     useSafeArea: true,
     shape: const RoundedRectangleBorder(
@@ -40,7 +41,19 @@ Future<void> showPauseMenu(BuildContext context, {VoidCallback? onLeave}) {
                   ),
                   const SizedBox(height: AppTheme.spaceMd),
                   NeonButton(
+                    label: 'How to Play',
+                    icon: Icons.menu_book_rounded,
+                    expand: true,
+                    style: NeonButtonStyle.ghost,
+                    onPressed: () {
+                      Navigator.pop(context);
+                      showHowToPlaySheet(context);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  NeonButton(
                     label: 'Settings',
+                    icon: Icons.settings_rounded,
                     expand: true,
                     style: NeonButtonStyle.secondary,
                     onPressed: () {
@@ -49,9 +62,10 @@ Future<void> showPauseMenu(BuildContext context, {VoidCallback? onLeave}) {
                     },
                   ),
                   const SizedBox(height: 8),
-                  if (onLeave != null)
+                  if (onLeave != null) ...[
                     NeonButton(
                       label: 'Leave Match',
+                      icon: Icons.exit_to_app_rounded,
                       expand: true,
                       style: NeonButtonStyle.danger,
                       onPressed: () {
@@ -59,9 +73,11 @@ Future<void> showPauseMenu(BuildContext context, {VoidCallback? onLeave}) {
                         onLeave();
                       },
                     ),
-                  const SizedBox(height: 8),
+                    const SizedBox(height: 8),
+                  ],
                   NeonButton(
                     label: 'Resume',
+                    icon: Icons.play_arrow_rounded,
                     expand: true,
                     onPressed: () => Navigator.pop(context),
                   ),
@@ -104,7 +120,7 @@ class _SettingsBody extends StatelessWidget {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppTheme.outline,
+                      color: AppTheme.bevelTop,
                       borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                     ),
                   ),
@@ -116,7 +132,7 @@ class _SettingsBody extends StatelessWidget {
                 ),
                 const SizedBox(height: AppTheme.spaceXs),
                 Text(
-                  'Local preferences — not synced.',
+                  'Audio, controls, and visual quality preferences.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 ValueListenableBuilder<bool>(
@@ -128,7 +144,7 @@ class _SettingsBody extends StatelessWidget {
                       title: const Text('Master sound'),
                       value: sound,
                       activeThumbColor: AppTheme.navyDeep,
-                      activeTrackColor: AppTheme.electric,
+                      activeTrackColor: AppTheme.gold,
                       onChanged: (v) => FxPrefs.setSound(v),
                     );
                   },
@@ -142,8 +158,19 @@ class _SettingsBody extends StatelessWidget {
                       title: const Text('Sound effects'),
                       value: sfx,
                       activeThumbColor: AppTheme.navyDeep,
-                      activeTrackColor: AppTheme.electric,
+                      activeTrackColor: AppTheme.gold,
                       onChanged: (v) => FxPrefs.setSfx(v),
+                    );
+                  },
+                ),
+                ValueListenableBuilder<double>(
+                  valueListenable: FxPrefs.sfxVolume,
+                  builder: (context, vol, _) {
+                    return _VolumeRow(
+                      label: 'SFX volume',
+                      value: vol,
+                      accent: AppTheme.gold,
+                      onChanged: FxPrefs.setSfxVolume,
                     );
                   },
                 ),
@@ -154,11 +181,22 @@ class _SettingsBody extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       title: const Text('Background music'),
-                      subtitle: const Text('Reserved for future BGM tracks'),
+                      subtitle: const Text('Ambient lounge synth loop'),
                       value: bgm,
                       activeThumbColor: AppTheme.navyDeep,
                       activeTrackColor: AppTheme.violet,
                       onChanged: (v) => FxPrefs.setBgm(v),
+                    );
+                  },
+                ),
+                ValueListenableBuilder<double>(
+                  valueListenable: FxPrefs.bgmVolume,
+                  builder: (context, vol, _) {
+                    return _VolumeRow(
+                      label: 'Music volume',
+                      value: vol,
+                      accent: AppTheme.violetSoft,
+                      onChanged: FxPrefs.setBgmVolume,
                     );
                   },
                 ),
@@ -171,7 +209,7 @@ class _SettingsBody extends StatelessWidget {
                       title: const Text('Vibration'),
                       value: haptics,
                       activeThumbColor: AppTheme.navyDeep,
-                      activeTrackColor: AppTheme.electric,
+                      activeTrackColor: AppTheme.gold,
                       onChanged: (v) => FxPrefs.setHaptics(v),
                     );
                   },
@@ -198,6 +236,7 @@ class _SettingsBody extends StatelessWidget {
                   'Graphics quality',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
+                const SizedBox(height: 6),
                 ValueListenableBuilder<GraphicsQuality>(
                   valueListenable: FxPrefs.quality,
                   builder: (context, quality, _) {
@@ -209,8 +248,8 @@ class _SettingsBody extends StatelessWidget {
                             label: Text(q.name.toUpperCase()),
                             selected: quality == q,
                             onSelected: (_) => FxPrefs.setQuality(q),
-                            selectedColor: AppTheme.electric.withValues(
-                              alpha: 0.35,
+                            selectedColor: AppTheme.gold.withValues(
+                              alpha: 0.28,
                             ),
                             labelStyle: TextStyle(
                               color: quality == q
@@ -224,11 +263,72 @@ class _SettingsBody extends StatelessWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<bool>(
+                  valueListenable: FxPrefs.seenTutorial,
+                  builder: (context, seen, _) {
+                    if (!seen) return const SizedBox.shrink();
+                    return TextButton.icon(
+                      onPressed: () => FxPrefs.setSeenTutorial(false),
+                      icon: const Icon(
+                        Icons.refresh_rounded,
+                        size: 16,
+                        color: AppTheme.gold,
+                      ),
+                      label: const Text('Reset gameplay tips'),
+                    );
+                  },
+                ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _VolumeRow extends StatelessWidget {
+  const _VolumeRow({
+    required this.label,
+    required this.value,
+    required this.accent,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final Color accent;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 96,
+          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: accent,
+              inactiveTrackColor: AppTheme.bevelTop,
+              thumbColor: accent,
+              trackHeight: 3,
+            ),
+            child: Slider(value: value, onChanged: onChanged),
+          ),
+        ),
+        SizedBox(
+          width: 36,
+          child: Text(
+            '${(value * 100).round()}%',
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
     );
   }
 }

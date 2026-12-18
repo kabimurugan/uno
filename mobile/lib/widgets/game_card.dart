@@ -9,7 +9,7 @@ enum SuitColor { red, blue, green, yellow }
 
 enum CardAction { number, skip, reverse, drawTwo, wild, wildDrawFour }
 
-/// Immutable playable-card model (UI / rendering only in Phase 2).
+/// Immutable playable-card model.
 class CardData {
   const CardData.number(this.suit, int number)
     : value = number,
@@ -59,6 +59,8 @@ class GameCard extends StatelessWidget {
     this.selected = false,
     this.playable = false,
     this.dimmed = false,
+    this.glowColor,
+    this.badgeText,
     this.onTap,
   });
 
@@ -68,27 +70,37 @@ class GameCard extends StatelessWidget {
   final bool selected;
   final bool playable;
   final bool dimmed;
+  final Color? glowColor;
+  final String? badgeText;
   final VoidCallback? onTap;
 
   double get height => width / AppTheme.cardAspect;
 
   @override
   Widget build(BuildContext context) {
-    final card = SizedBox(
-      width: width,
-      height: height,
-      child: CustomPaint(
-        painter: faceUp ? CardFacePainter(data: data) : const CardBackPainter(),
+    final card = RepaintBoundary(
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: CustomPaint(
+          painter: faceUp
+              ? CardFacePainter(data: data)
+              : const CardBackPainter(),
+        ),
       ),
     );
+
+    final highlightColor =
+        glowColor ?? (selected ? AppTheme.gold : AppTheme.electricSoft);
 
     return Semantics(
       button: onTap != null,
       label: faceUp ? _label(data) : 'Card back',
       child: GestureDetector(
         onTap: onTap,
-        child: Opacity(
-          opacity: dimmed ? 0.45 : 1,
+        child: AnimatedOpacity(
+          duration: FxPrefs.reduced.value ? Duration.zero : AppTheme.durFast,
+          opacity: dimmed ? 0.48 : 1,
           child: AnimatedContainer(
             duration: FxPrefs.reduced.value
                 ? Duration.zero
@@ -96,22 +108,82 @@ class GameCard extends StatelessWidget {
             curve: AppTheme.curveSnap,
             transform: Matrix4.translationValues(
               0,
-              selected ? -12 : (playable ? -4 : 0),
+              selected ? -16 : (playable ? -5 : 0),
               0,
             ),
             transformAlignment: Alignment.center,
-            decoration: (selected || playable) && !FxPrefs.reduced.value
+            decoration:
+                (selected || playable || glowColor != null) &&
+                    !FxPrefs.reduced.value
                 ? BoxDecoration(
                     borderRadius: BorderRadius.circular(
                       AppTheme.cardRadius + 2,
                     ),
-                    boxShadow: AppTheme.neonGlow(
-                      selected ? AppTheme.electric : AppTheme.violet,
-                      blur: selected ? 12 : 8,
-                    ),
+                    border: selected
+                        ? Border.all(color: AppTheme.gold, width: 2.2)
+                        : (playable
+                              ? Border.all(
+                                  color: Colors.white.withValues(alpha: 0.78),
+                                  width: 1.5,
+                                )
+                              : null),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.52),
+                        blurRadius: selected ? 14 : 8,
+                        offset: const Offset(0, 6),
+                      ),
+                      BoxShadow(
+                        color: highlightColor.withValues(
+                          alpha: selected ? 0.45 : 0.25,
+                        ),
+                        blurRadius: selected ? 14 : 8,
+                      ),
+                    ],
                   )
                 : null,
-            child: card,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                card,
+                if (badgeText != null)
+                  Positioned(
+                    top: -6,
+                    right: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [AppTheme.electricSoft, AppTheme.goldDeep],
+                        ),
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusPill,
+                        ),
+                        border: Border.all(color: Colors.white, width: 0.8),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            blurRadius: 4,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        badgeText!,
+                        style: const TextStyle(
+                          color: AppTheme.navyDeep,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -132,128 +204,234 @@ class GameCard extends StatelessWidget {
   }
 }
 
+/// Authentic UNO card face painter: crisp white border, traditional suit colours,
+/// tilted white center oval, corner indices, and classic action symbols.
 class CardFacePainter extends CustomPainter {
   const CardFacePainter({required this.data});
 
   final CardData data;
 
+  // Classic authentic UNO palette
+  static const _unoRed = Color(0xFFE32227);
+  static const _unoRedDark = Color(0xFFB31217);
+  static const _unoBlue = Color(0xFF0066CC);
+  static const _unoBlueDark = Color(0xFF004799);
+  static const _unoGreen = Color(0xFF1F9D46);
+  static const _unoGreenDark = Color(0xFF126E2D);
+  static const _unoYellow = Color(0xFFF6C300);
+  static const _unoYellowDark = Color(0xFFD19600);
+  static const _unoBlack = Color(0xFF16181E);
+  static const _unoBlackDark = Color(0xFF0B0C10);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(AppTheme.cardRadius),
+    final rect = Offset.zero & size;
+    final outerRadius = math.max(8.0, size.width * 0.15);
+    final outer = RRect.fromRectAndRadius(rect, Radius.circular(outerRadius));
+
+    // Drop shadow
+    canvas.drawRRect(
+      outer.shift(const Offset(0, 3)),
+      Paint()..color = Colors.black.withValues(alpha: 0.42),
     );
 
-    final fill = data.isWild
-        ? const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppTheme.cardWildA, AppTheme.cardWildB],
-          ).createShader(Offset.zero & size)
-        : null;
-
-    final paint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = data.isWild ? Colors.transparent : _suitColor(data.suit!);
-    if (fill != null) paint.shader = fill;
-
-    // Drop shadow slab for depth
+    // Traditional white UNO outer border
     canvas.drawRRect(
-      r.shift(const Offset(0, 2.5)),
-      Paint()..color = Colors.black.withValues(alpha: 0.35),
+      outer,
+      Paint()..color = const Color(0xFFFCFCFA),
     );
-    canvas.drawRRect(r, paint);
 
-    // Specular rim
+    final pad = math.max(3.0, size.width * 0.068);
+    final innerRect = rect.deflate(pad);
+    final inner = RRect.fromRectAndRadius(
+      innerRect,
+      Radius.circular(math.max(4.5, outerRadius - pad * 0.65)),
+    );
+
+    final (light, dark) = data.isWild
+        ? (_unoBlack, _unoBlackDark)
+        : _unoColors(data.suit!);
+
     canvas.drawRRect(
-      r,
+      inner,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.28),
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.25),
-          ],
-          stops: const [0, 0.45, 1],
-        ).createShader(Offset.zero & size)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+          colors: [light, dark],
+        ).createShader(innerRect),
     );
 
-    // Inner white oval panel for readability
-    final inset = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        size.width * 0.12,
-        size.height * 0.14,
-        size.width * 0.76,
-        size.height * 0.72,
-      ),
-      const Radius.circular(AppTheme.cardRadius * 2.2),
-    );
-    canvas.drawRRect(inset, Paint()..color = AppTheme.cardFace);
-
-    // Subtle depth edge
-    canvas.drawRRect(
-      r,
+    // Subtle gloss sheen on card face
+    canvas.save();
+    canvas.clipRRect(inner);
+    canvas.drawCircle(
+      Offset(size.width * 0.24, size.height * 0.16),
+      size.width * 0.62,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = AppTheme.cardInk.withValues(alpha: 0.35),
+        ..shader = RadialGradient(
+          colors: [Colors.white.withValues(alpha: 0.2), Colors.transparent],
+        ).createShader(
+          Rect.fromCircle(
+            center: Offset(size.width * 0.24, size.height * 0.16),
+            radius: size.width * 0.62,
+          ),
+        ),
     );
 
+    // Traditional tilted UNO white central oval
     final center = Offset(size.width / 2, size.height / 2);
-    final accent = data.isWild ? AppTheme.violet : _suitColor(data.suit!);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-0.34);
+    final ovalRect = Rect.fromCenter(
+      center: Offset.zero,
+      width: size.width * 0.78,
+      height: size.height * 0.56,
+    );
+
+    if (data.isWild) {
+      // Classic Wild oval is either crisp white ring around 4 quadrants or white oval
+      canvas.drawOval(
+        ovalRect.inflate(1.5),
+        Paint()..color = Colors.white,
+      );
+      if (data.action == CardAction.wild) {
+        _drawUnoWildOval(canvas, ovalRect);
+      } else {
+        canvas.drawOval(
+          ovalRect,
+          Paint()..color = Colors.white,
+        );
+      }
+    } else {
+      // Suit-colored card has classic white tilted oval outline with rich inner tint
+      canvas.drawOval(
+        ovalRect,
+        Paint()..color = Colors.white,
+      );
+      canvas.drawOval(
+        ovalRect.deflate(math.max(2.2, size.width * 0.048)),
+        Paint()..color = light,
+      );
+    }
+    canvas.restore();
+    canvas.restore();
 
     if (data.action == CardAction.number) {
-      _drawValue(canvas, center, '${data.value}', accent, size);
+      _drawCenterNumber(canvas, center, '${data.value}', size);
       _drawCorner(canvas, size, '${data.value}', top: true);
       _drawCorner(canvas, size, '${data.value}', top: false);
     } else {
-      _drawAction(canvas, size, center, data.action, accent);
-      _drawCorner(
-        canvas,
-        size,
-        _symbol(data.action),
-        top: true,
-        isSymbol: true,
-      );
-      _drawCorner(
-        canvas,
-        size,
-        _symbol(data.action),
-        top: false,
-        isSymbol: true,
-      );
+      _drawCenterAction(canvas, size, center, data.action, light);
+      final sym = _cornerSymbol(data.action);
+      _drawCorner(canvas, size, sym, top: true, isSymbol: true);
+      _drawCorner(canvas, size, sym, top: false, isSymbol: true);
     }
 
-    // Colour-independent suit mark (dots) for accessibility
+    // Subtle accessibility suit pips near bottom-center
     if (!data.isWild) {
       _drawSuitMarks(canvas, size, data.suit!);
     }
+
+    // Crisp outer card edge
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = Colors.black.withValues(alpha: 0.25),
+    );
   }
 
-  void _drawValue(
-    Canvas canvas,
-    Offset center,
-    String text,
-    Color color,
-    Size size,
-  ) {
+  void _drawUnoWildOval(Canvas canvas, Rect ovalRect) {
+    canvas.save();
+    canvas.clipPath(Path()..addOval(ovalRect));
+    final cx = ovalRect.center.dx;
+    final cy = ovalRect.center.dy;
+    final hw = ovalRect.width;
+    final hh = ovalRect.height;
+    canvas.drawRect(
+      Rect.fromLTWH(cx - hw, cy - hh, hw, hh),
+      Paint()..color = _unoRed,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(cx, cy - hh, hw, hh),
+      Paint()..color = _unoBlue,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(cx - hw, cy, hw, hh),
+      Paint()..color = _unoYellow,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(cx, cy, hw, hh),
+      Paint()..color = _unoGreen,
+    );
+    canvas.restore();
+  }
+
+  void _drawCenterNumber(Canvas canvas, Offset center, String text, Size size) {
+    final fontSize = size.height * 0.4;
+    // Bold black UNO-style drop shadow behind white numeral
+    final shadowTp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: Colors.black.withValues(alpha: 0.82),
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    shadowTp.paint(
+      canvas,
+      center -
+          Offset(shadowTp.width / 2, shadowTp.height / 2) +
+          Offset(size.width * 0.035, size.width * 0.045),
+    );
+
     final tp = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          color: color,
-          fontSize: size.height * 0.42,
-          fontWeight: FontWeight.w800,
+          color: Colors.white,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
           height: 1,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
+
+    if (text == '6' || text == '9') {
+      final barW = tp.width * 0.65;
+      final barY = center.dy + tp.height * 0.44;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(center.dx + 1, barY + 1.5),
+            width: barW,
+            height: math.max(2.0, size.height * 0.032),
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = Colors.black.withValues(alpha: 0.75),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(center.dx, barY),
+            width: barW,
+            height: math.max(2.0, size.height * 0.032),
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = Colors.white,
+      );
+    }
   }
 
   void _drawCorner(
@@ -263,155 +441,195 @@ class CardFacePainter extends CustomPainter {
     required bool top,
     bool isSymbol = false,
   }) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: AppTheme.cardFace,
-          fontSize: size.width * (isSymbol ? 0.22 : 0.26),
-          fontWeight: FontWeight.w800,
+    final fontSize = size.width * (isSymbol ? 0.19 : 0.25);
+    final style = TextStyle(
+      color: Colors.white,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w900,
+      height: 1,
+      shadows: [
+        Shadow(
+          color: Colors.black.withValues(alpha: 0.7),
+          offset: const Offset(1, 1.2),
+          blurRadius: 1,
         ),
-      ),
+      ],
+    );
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
     )..layout();
 
+    final pos = Offset(size.width * 0.11, size.height * 0.08);
     canvas.save();
-    if (top) {
-      tp.paint(canvas, Offset(size.width * 0.08, size.height * 0.04));
-    } else {
+    if (!top) {
       canvas.translate(size.width, size.height);
       canvas.rotate(math.pi);
-      tp.paint(canvas, Offset(size.width * 0.08, size.height * 0.04));
     }
+    tp.paint(canvas, pos);
     canvas.restore();
   }
 
-  void _drawAction(
+  void _drawCenterAction(
     Canvas canvas,
     Size size,
     Offset center,
     CardAction action,
-    Color color,
+    Color suitColor,
   ) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.07
-      ..strokeCap = StrokeCap.round;
-
+    final strokeW = math.max(2.4, size.width * 0.08);
     switch (action) {
       case CardAction.skip:
-        canvas.drawCircle(center, size.width * 0.22, paint);
+        final r = size.width * 0.21;
+        final d = r * 0.7;
+        // Black drop shadow
+        final sh = Paint()
+          ..color = Colors.black.withValues(alpha: 0.65)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeW
+          ..strokeCap = StrokeCap.round;
+        canvas.drawCircle(center.translate(1.5, 2), r, sh);
         canvas.drawLine(
-          center + Offset(-size.width * 0.16, size.width * 0.16),
-          center + Offset(size.width * 0.16, -size.width * 0.16),
-          paint,
+          center + Offset(-d + 1.5, d + 2),
+          center + Offset(d + 1.5, -d + 2),
+          sh,
         );
+
+        final p = Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeW
+          ..strokeCap = StrokeCap.round;
+        canvas.drawCircle(center, r, p);
+        canvas.drawLine(center + Offset(-d, d), center + Offset(d, -d), p);
+
       case CardAction.reverse:
-        final path = Path()
-          ..addArc(
-            Rect.fromCenter(
-              center: center.translate(0, -size.height * 0.04),
-              width: size.width * 0.42,
-              height: size.width * 0.42,
-            ),
-            -0.2,
-            math.pi * 1.2,
-          );
-        canvas.drawPath(path, paint);
-        canvas.drawPath(
-          Path()..addArc(
-            Rect.fromCenter(
-              center: center.translate(0, size.height * 0.04),
-              width: size.width * 0.42,
-              height: size.width * 0.42,
-            ),
-            math.pi - 0.2,
-            math.pi * 1.2,
-          ),
-          paint,
-        );
+        _drawReverseArrows(canvas, center.translate(1.5, 2), size, Colors.black.withValues(alpha: 0.65));
+        _drawReverseArrows(canvas, center, size, Colors.white);
+
       case CardAction.drawTwo:
-        _drawMiniRect(
+        _drawMiniUnoCard(
           canvas,
-          center.translate(-size.width * 0.1, 0),
+          center.translate(-size.width * 0.075, size.height * 0.04),
           size,
-          color,
+          suitColor,
+          angle: -0.14,
         );
-        _drawMiniRect(
+        _drawMiniUnoCard(
           canvas,
-          center.translate(size.width * 0.1, size.height * 0.04),
+          center.translate(size.width * 0.075, -size.height * 0.04),
           size,
-          color,
+          suitColor,
+          angle: 0.14,
         );
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '+2',
-            style: TextStyle(
-              color: color,
-              fontSize: size.width * 0.28,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, center - Offset(tp.width / 2, size.height * 0.28));
+
       case CardAction.wild:
-        _drawWildWheel(canvas, center, size.width * 0.28);
+        // Quadrant oval already drawn in center
+        break;
+
       case CardAction.wildDrawFour:
-        _drawWildWheel(
+        _drawMiniUnoCard(
           canvas,
-          center.translate(0, size.height * 0.06),
-          size.width * 0.24,
+          center.translate(-size.width * 0.13, -size.height * 0.04),
+          size,
+          _unoYellow,
+          angle: -0.18,
+          scale: 0.82,
         );
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '+4',
-            style: TextStyle(
-              color: AppTheme.violet,
-              fontSize: size.width * 0.28,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, center - Offset(tp.width / 2, size.height * 0.28));
+        _drawMiniUnoCard(
+          canvas,
+          center.translate(-size.width * 0.03, -size.height * 0.09),
+          size,
+          _unoRed,
+          angle: -0.05,
+          scale: 0.82,
+        );
+        _drawMiniUnoCard(
+          canvas,
+          center.translate(size.width * 0.04, size.height * 0.07),
+          size,
+          _unoBlue,
+          angle: 0.08,
+          scale: 0.82,
+        );
+        _drawMiniUnoCard(
+          canvas,
+          center.translate(size.width * 0.13, size.height * 0.01),
+          size,
+          _unoGreen,
+          angle: 0.18,
+          scale: 0.82,
+        );
+
       case CardAction.number:
         break;
     }
   }
 
-  void _drawMiniRect(Canvas canvas, Offset c, Size size, Color color) {
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: c,
-        width: size.width * 0.22,
-        height: size.height * 0.2,
-      ),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(rect, Paint()..color = color.withValues(alpha: 0.9));
+  void _drawReverseArrows(
+    Canvas canvas,
+    Offset center,
+    Size size,
+    Color color,
+  ) {
+    final fill = Paint()..color = color;
+    final w = size.width * 0.25;
+    final h = size.height * 0.072;
+
+    void arrow(Offset o, bool right) {
+      canvas.save();
+      canvas.translate(o.dx, o.dy);
+      canvas.rotate(-0.22);
+      if (!right) canvas.rotate(math.pi);
+      final p = Path()
+        ..moveTo(-w * 0.55, -h * 0.35)
+        ..lineTo(w * 0.15, -h * 0.35)
+        ..lineTo(w * 0.15, -h * 0.95)
+        ..lineTo(w * 0.65, 0)
+        ..lineTo(w * 0.15, h * 0.95)
+        ..lineTo(w * 0.15, h * 0.35)
+        ..lineTo(-w * 0.55, h * 0.35)
+        ..close();
+      canvas.drawPath(p, fill);
+      canvas.restore();
+    }
+
+    arrow(center.translate(-size.width * 0.02, -size.height * 0.065), true);
+    arrow(center.translate(size.width * 0.02, size.height * 0.065), false);
   }
 
-  void _drawWildWheel(Canvas canvas, Offset center, double radius) {
-    const colors = [
-      AppTheme.cardRed,
-      AppTheme.cardBlue,
-      AppTheme.cardGreen,
-      AppTheme.cardYellow,
-    ];
-    for (var i = 0; i < 4; i++) {
-      final path = Path()
-        ..moveTo(center.dx, center.dy)
-        ..arcTo(
-          Rect.fromCircle(center: center, radius: radius),
-          -math.pi / 2 + i * math.pi / 2,
-          math.pi / 2,
-          false,
-        )
-        ..close();
-      canvas.drawPath(path, Paint()..color = colors[i]);
-    }
+  void _drawMiniUnoCard(
+    Canvas canvas,
+    Offset c,
+    Size size,
+    Color color, {
+    double angle = 0,
+    double scale = 1.0,
+  }) {
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(angle);
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: size.width * 0.24 * scale,
+        height: size.height * 0.24 * scale,
+      ),
+      const Radius.circular(3.2),
+    );
+    canvas.drawRRect(
+      rect.shift(const Offset(1.2, 1.5)),
+      Paint()..color = Colors.black.withValues(alpha: 0.45),
+    );
+    canvas.drawRRect(rect, Paint()..color = color);
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = Colors.white,
+    );
+    canvas.restore();
   }
 
   void _drawSuitMarks(Canvas canvas, Size size, SuitColor suit) {
@@ -421,28 +639,30 @@ class CardFacePainter extends CustomPainter {
       SuitColor.green => 3,
       SuitColor.yellow => 4,
     };
-    final paint = Paint()..color = AppTheme.cardInk.withValues(alpha: 0.55);
-    final y = size.height * 0.86;
-    final startX = size.width / 2 - (count - 1) * 3.5;
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.9);
+    final y = size.height * 0.895;
+    final spacing = math.max(4.2, size.width * 0.08);
+    final startX = size.width / 2 - (count - 1) * (spacing / 2);
+    final r = math.max(1.4, size.width * 0.026);
     for (var i = 0; i < count; i++) {
-      canvas.drawCircle(Offset(startX + i * 7, y), 2.2, paint);
+      canvas.drawCircle(Offset(startX + i * spacing, y), r, paint);
     }
   }
 
-  String _symbol(CardAction action) => switch (action) {
+  String _cornerSymbol(CardAction action) => switch (action) {
     CardAction.skip => '⊘',
     CardAction.reverse => '⇄',
     CardAction.drawTwo => '+2',
-    CardAction.wild => '★',
+    CardAction.wild => 'W',
     CardAction.wildDrawFour => '+4',
     CardAction.number => '',
   };
 
-  Color _suitColor(SuitColor suit) => switch (suit) {
-    SuitColor.red => AppTheme.cardRed,
-    SuitColor.blue => AppTheme.cardBlue,
-    SuitColor.green => AppTheme.cardGreen,
-    SuitColor.yellow => AppTheme.cardYellow,
+  (Color, Color) _unoColors(SuitColor suit) => switch (suit) {
+    SuitColor.red => (_unoRed, _unoRedDark),
+    SuitColor.blue => (_unoBlue, _unoBlueDark),
+    SuitColor.green => (_unoGreen, _unoGreenDark),
+    SuitColor.yellow => (_unoYellow, _unoYellowDark),
   };
 
   @override
@@ -450,79 +670,108 @@ class CardFacePainter extends CustomPainter {
       oldDelegate.data != data;
 }
 
+/// Iconic UNO card back: crisp white border, deep charcoal-black face,
+/// tilted crimson oval, and bold yellow-gold tilted "UNO" wordmark.
 class CardBackPainter extends CustomPainter {
   const CardBackPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(AppTheme.cardRadius),
+    final rect = Offset.zero & size;
+    final outerRadius = math.max(8.0, size.width * 0.15);
+    final outer = RRect.fromRectAndRadius(rect, Radius.circular(outerRadius));
+
+    canvas.drawRRect(
+      outer.shift(const Offset(0, 3)),
+      Paint()..color = Colors.black.withValues(alpha: 0.45),
+    );
+
+    // Classic white border
+    canvas.drawRRect(outer, Paint()..color = const Color(0xFFFCFCFA));
+
+    final pad = math.max(3.0, size.width * 0.068);
+    final innerRect = rect.deflate(pad);
+    final inner = RRect.fromRectAndRadius(
+      innerRect,
+      Radius.circular(math.max(4.5, outerRadius - pad * 0.65)),
     );
 
     canvas.drawRRect(
-      r,
+      inner,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppTheme.cardBackA, AppTheme.cardBackB, AppTheme.cardBackC],
-        ).createShader(Offset.zero & size),
+          colors: [Color(0xFF1E2028), Color(0xFF0E0F14)],
+        ).createShader(innerRect),
     );
 
-    final inset = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        size.width * 0.08,
-        size.height * 0.08,
-        size.width * 0.84,
-        size.height * 0.84,
-      ),
-      const Radius.circular(AppTheme.cardRadius - 2),
-    );
-    canvas.drawRRect(
-      inset,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = AppTheme.electric.withValues(alpha: 0.7),
-    );
-
-    // Neon diamond motif
     final c = Offset(size.width / 2, size.height / 2);
-    final path = Path()
-      ..moveTo(c.dx, c.dy - size.height * 0.18)
-      ..lineTo(c.dx + size.width * 0.22, c.dy)
-      ..lineTo(c.dx, c.dy + size.height * 0.18)
-      ..lineTo(c.dx - size.width * 0.22, c.dy)
-      ..close();
-    canvas.drawPath(
-      path,
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-0.34);
+
+    final oval = Rect.fromCenter(
+      center: Offset.zero,
+      width: size.width * 0.78,
+      height: size.height * 0.56,
+    );
+    canvas.drawOval(
+      oval,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFE62429), Color(0xFFA81216)],
+        ).createShader(oval),
+    );
+    canvas.drawOval(
+      oval,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = AppTheme.violet,
-    );
-    canvas.drawCircle(
-      c,
-      size.width * 0.08,
-      Paint()..color = AppTheme.electric.withValues(alpha: 0.85),
+        ..strokeWidth = math.max(1.0, size.width * 0.022)
+        ..color = Colors.white.withValues(alpha: 0.85),
     );
 
-    final brand = TextPainter(
+    final unoShadow = TextPainter(
       text: TextSpan(
-        text: AppTheme.brand,
+        text: 'UNO',
         style: TextStyle(
-          color: AppTheme.text.withValues(alpha: 0.9),
-          fontSize: size.width * 0.18,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 2,
+          color: Colors.black.withValues(alpha: 0.85),
+          fontSize: size.width * 0.25,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.5,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    brand.paint(
+    unoShadow.paint(
       canvas,
-      Offset((size.width - brand.width) / 2, size.height * 0.72),
+      Offset(-unoShadow.width / 2 + 1.5, -unoShadow.height / 2 + 1.8),
+    );
+
+    final uno = TextPainter(
+      text: TextSpan(
+        text: 'UNO',
+        style: TextStyle(
+          color: const Color(0xFFFFD426),
+          fontSize: size.width * 0.25,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.5,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    uno.paint(canvas, Offset(-uno.width / 2, -uno.height / 2));
+
+    canvas.restore();
+
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = Colors.black.withValues(alpha: 0.25),
     );
   }
 

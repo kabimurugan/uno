@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'audio/volt_audio.dart';
 import 'fx_prefs.dart';
 import 'net/session.dart';
 import 'net/session_scope.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await FxPrefs.load();
+  unawaited(VoltAudio.init());
 
   final session = GameSession();
   // Connect in background so splash can animate immediately.

@@ -46,7 +46,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     return ScreenShell(
       child: FadeRise(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -55,89 +54,138 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   icon: const Icon(Icons.arrow_back_rounded),
                   color: AppTheme.text,
                 ),
-                Text(
-                  'Create Room',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                const SizedBox(width: 4),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Create Room',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    Text(
+                      'Host: ${widget.playerName}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.gold,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            Text(
-              'Playing as ${widget.playerName}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                        maxWidth: 520,
-                      ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: GlassPanel(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
+              child: Center(
+                child: SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: GlassPanel(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
                               Text(
-                                'Player limit',
+                                'Table Capacity',
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
-                              const SizedBox(height: AppTheme.spaceSm),
-                              Text(
-                                '$_limit players',
-                                style: Theme.of(context).textTheme.displayLarge
-                                    ?.copyWith(
-                                      fontSize: 40,
-                                      letterSpacing: 2,
-                                      color: AppTheme.electricSoft,
-                                    ),
-                              ),
-                              SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  activeTrackColor: AppTheme.electric,
-                                  inactiveTrackColor: AppTheme.outline,
-                                  thumbColor: AppTheme.electricSoft,
-                                  overlayColor: AppTheme.electric.withValues(
-                                    alpha: 0.15,
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.gold.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusPill,
+                                  ),
+                                  border: Border.all(
+                                    color: AppTheme.gold.withValues(alpha: 0.6),
                                   ),
                                 ),
-                                child: Slider(
-                                  min: 2,
-                                  max: 10,
-                                  divisions: 8,
-                                  value: _limit.toDouble(),
-                                  label: '$_limit',
-                                  onChanged: _busy
-                                      ? null
-                                      : (v) =>
-                                            setState(() => _limit = v.round()),
+                                child: Text(
+                                  '$_limit players',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(color: AppTheme.electricSoft),
                                 ),
                               ),
-                              if (_error != null)
-                                Text(
-                                  _error!,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: AppTheme.danger),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final preset in const [2, 3, 4, 6, 8, 10])
+                                ChoiceChip(
+                                  label: Text('$preset'),
+                                  selected: _limit == preset,
+                                  onSelected: _busy
+                                      ? null
+                                      : (_) => setState(() => _limit = preset),
+                                  selectedColor: AppTheme.gold.withValues(
+                                    alpha: 0.25,
+                                  ),
+                                  backgroundColor: AppTheme.navyDeep,
+                                  side: BorderSide(
+                                    color: _limit == preset
+                                        ? AppTheme.gold
+                                        : AppTheme.bevelTop,
+                                  ),
+                                  labelStyle: TextStyle(
+                                    color: _limit == preset
+                                        ? AppTheme.electricSoft
+                                        : AppTheme.textDim,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                             ],
                           ),
-                        ),
+                          const SizedBox(height: 6),
+                          SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              activeTrackColor: AppTheme.gold,
+                              inactiveTrackColor: AppTheme.bevelTop,
+                              thumbColor: AppTheme.electricSoft,
+                            ),
+                            child: Slider(
+                              min: 2,
+                              max: 10,
+                              divisions: 8,
+                              value: _limit.toDouble(),
+                              label: '$_limit',
+                              onChanged: _busy
+                                  ? null
+                                  : (v) => setState(() => _limit = v.round()),
+                            ),
+                          ),
+                          const Divider(color: AppTheme.outline, height: 18),
+                          Text(
+                            'Classic 108-card deck · 7 cards dealt · Wild Draw Four challenge enabled',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _error!,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppTheme.danger),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          NeonButton(
+                            label: _busy ? 'Creating…' : 'Create Room',
+                            icon: Icons.add_circle_outline_rounded,
+                            expand: true,
+                            enabled: !_busy,
+                            onPressed: _create,
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
-            ),
-            NeonButton(
-              label: _busy ? 'Creating…' : 'Create Room',
-              icon: Icons.bolt_rounded,
-              expand: true,
-              enabled: !_busy,
-              onPressed: _create,
             ),
           ],
         ),
